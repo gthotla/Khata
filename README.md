@@ -1,6 +1,13 @@
 # Khata
 
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/gthotla/Khata?include_prereleases&label=Release)](https://github.com/gthotla/Khata/releases)
+
 A contact-first, offline-first Android expense tracker where every contact is a mini ledger.
+
+> **Download:** Get the latest APK from [GitHub Releases](https://github.com/gthotla/Khata/releases).
 
 ## Features
 
