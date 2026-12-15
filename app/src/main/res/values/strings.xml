@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Khata</string>
+    <string name="widget_balances_desc">Account balances (Union Bank, SBI Bank, Cash) and net peer totals</string>
+    <string name="widget_top_owed_desc">Top 2 people you currently owe money to</string>
+</resources>
