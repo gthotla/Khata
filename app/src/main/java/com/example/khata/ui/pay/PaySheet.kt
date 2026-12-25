@@ -346,7 +346,7 @@ fun PaySheet(
             }
 
             // Amount & Payee UPI Card
-            KineticCard(cornerRadius = 20.dp, elevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+            KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = amountText,

@@ -259,7 +259,7 @@ fun AddEntrySheet(
             }
 
             SegmentedTabBar(
-                options = listOf("Expense", "↑ You Gave", "↓ You Got"),
+                options = listOf("Expense", "You gave", "You got"),
                 selectedIndex = EntryType.entries.indexOf(type),
                 onSelect = { idx ->
                     val t = EntryType.entries[idx]
@@ -269,9 +269,9 @@ fun AddEntrySheet(
                 }
             )
 
-            KineticCard(cornerRadius = 24.dp, elevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+            KineticCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    Modifier.fillMaxWidth().padding(20.dp),
+                    Modifier.fillMaxWidth().padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -290,7 +290,7 @@ fun AddEntrySheet(
                     )
                     Text(
                         formatPaise(paise),
-                        fontSize = 40.sp,
+                        fontSize = 38.sp,
                         style = MaterialTheme.typography.displaySmall,
                         color = when (type) {
                             EntryType.GAVE -> MaterialTheme.colorScheme.tertiary
@@ -303,11 +303,11 @@ fun AddEntrySheet(
                         onValueChange = { digits = sanitizeAmountInput(it); error = null },
                         placeholder = { Text("Enter amount (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                             unfocusedBorderColor = Color.Transparent,
                         ),
                         singleLine = true,

@@ -24,6 +24,10 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -78,13 +82,18 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.map
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+)
 
 private val TABS = listOf(
-    Tab("home", "Home", Icons.Filled.Home),
-    Tab("history", "History", Icons.Filled.History),
-    Tab("reports", "Reports", Icons.Filled.PieChart),
-    Tab("settings", "Settings", Icons.Filled.Settings),
+    Tab("home", "Home", Icons.Filled.Home, Icons.Outlined.Home),
+    Tab("history", "History", Icons.Filled.History, Icons.Outlined.History),
+    Tab("reports", "Reports", Icons.Filled.PieChart, Icons.Outlined.PieChart),
+    Tab("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
 )
 
 private const val RELOCK_AFTER_MS = 30_000L
@@ -242,23 +251,32 @@ fun KhataNav(
         bottomBar = {
             if (isTopTab) {
                 Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+                        thickness = 0.75.dp
+                    )
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surface,
                         tonalElevation = 0.dp
                     ) {
                         TABS.forEach { t ->
+                            val selected = route == t.route
                             NavigationBarItem(
-                                selected = route == t.route,
+                                selected = selected,
                                 onClick = {
                                     nav.navigate(t.route) { launchSingleTop = true; popUpTo("home") }
                                 },
-                                icon = { Icon(t.icon, contentDescription = t.label) },
+                                icon = {
+                                    Icon(
+                                        if (selected) t.selectedIcon else t.unselectedIcon,
+                                        contentDescription = t.label
+                                    )
+                                },
                                 label = { Text(t.label, style = MaterialTheme.typography.labelSmall) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.primary,
                                     selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -269,13 +287,13 @@ fun KhataNav(
             }
         },
         floatingActionButton = {
-            if (isTopTab) {
+            if (route == "home" || route == "history" || route == "reports") {
                 FloatingActionButton(
                     onClick = { showAdd = true },
-                    shape = CircleShape,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 4.dp)
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = "Add entry")
                 }
