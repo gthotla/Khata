@@ -1,4 +1,4 @@
-# Khata
+# <img src="docs/screenshots/readme/logo.png" width="32" align="absmiddle" alt="Khata logo" /> Khata
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
@@ -21,13 +21,20 @@ A contact-first, offline-first Android expense tracker where every contact is a 
 
 ## Screenshots
 
-| Home | Quick Add | Contact Ledger |
-|---|---|---|
-| ![Home](stitch_contact_centric_expense_tracker/ledgerflow_home/screen.png) | ![Quick Add](stitch_contact_centric_expense_tracker/quick_add_entry/screen.png) | ![Contact Ledger](stitch_contact_centric_expense_tracker/rahul_sharma_ledger_history/screen.png) |
-
-| Contacts Hub | Reports |
-|---|---|
-| ![Contacts Hub](stitch_contact_centric_expense_tracker/contacts_balances_hub/screen.png) | ![Reports](stitch_contact_centric_expense_tracker/financial_insights_reports/screen.png) |
+<table>
+  <tr>
+    <td align="center"><b>Home</b><br/><img src="docs/screenshots/readme/home.png" width="160" alt="Home" /></td>
+    <td align="center"><b>Home (Dark)</b><br/><img src="docs/screenshots/readme/home_dark.png" width="160" alt="Home Dark" /></td>
+    <td align="center"><b>History</b><br/><img src="docs/screenshots/readme/history.png" width="160" alt="History" /></td>
+    <td align="center"><b>Reports</b><br/><img src="docs/screenshots/readme/reports.png" width="160" alt="Reports" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Contact Ledger</b><br/><img src="docs/screenshots/readme/ledger.png" width="160" alt="Contact Ledger" /></td>
+    <td align="center"><b>Contacts Hub</b><br/><img src="docs/screenshots/readme/contacts.png" width="160" alt="Contacts Hub" /></td>
+    <td align="center"><b>Settings</b><br/><img src="docs/screenshots/readme/settings.png" width="160" alt="Settings" /></td>
+    <td></td>
+  </tr>
+</table>
 
 ## Tech Stack
 
