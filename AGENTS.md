@@ -54,8 +54,9 @@ Requires Android SDK (compileSdk 36) + JDK 17+. First build downloads AGP/Kotlin
 
 ## Releases
 
-- How to build, sign and publish: `docs/RELEASING.md`.
-- Every tagged release must follow `docs/RELEASE-NOTES.md` when writing its notes.
+- How to build, sign and publish: `docs/RELEASING.md`. Pushing a `v*` tag publishes a signed release, so never push one unless the owner asks.
+- Before every tag, write its notes in `docs/releases/vX.Y.Z.md`, following `docs/RELEASE-NOTES.md`.
+- Never create, read or ask for the signing key or its password.
 
 ## Docs
 

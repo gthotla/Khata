@@ -2,6 +2,8 @@
 
 Follow these for the notes of every tag and GitHub release.
 
+Save the notes as `docs/releases/vX.Y.Z.md` and merge them **before** the tag is pushed. The release workflow publishes that file exactly as written, and stops if it is missing.
+
 ## Audience and voice
 
 - Write for an ordinary person who uses Khata, not a developer.
@@ -10,7 +12,7 @@ Follow these for the notes of every tag and GitHub release.
 
 ## Format
 
-- Release title: `Khata X.Y.Z`.
+- Release title: `Khata X.Y.Z`. The workflow adds it, so do not repeat it in the file.
 - Sections, in this order, leaving out any that would be empty:
   - **Before you update**: only when people must do something (for example, uninstall first). Say what happens to their data.
   - **New**: things they could not do before.
@@ -84,7 +86,7 @@ Bad (technical, names code, lists internal work, nothing a user can act on):
 
 ## Final check
 
-- [ ] Title is `Khata X.Y.Z`.
+- [ ] The file is `docs/releases/vX.Y.Z.md` and matches the version being released.
 - [ ] Someone who has never seen the code understands every line.
 - [ ] Every item is really in this build.
 - [ ] No technical names, numbers, links to changes, or AI or co-author mentions.
