@@ -128,11 +128,11 @@ fun KhataNav(
                 )
             }
             composable("reports") {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    ReportsScreen(
-                        onOpenLedger = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
-                    )
-                }
+                ReportsScreen(
+                    onOpenLedger = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
+                    onShowSnack = { snackMessage = it },
+                    bottomBar = bottomBar,
+                )
             }
             composable("settings") {
                 SettingsScreen(
