@@ -28,8 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
@@ -71,13 +71,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.example.khata.domain.buildEntriesCsv
+import com.example.khata.domain.MonthlyReportExport
+import com.example.khata.domain.PeerSummary
 import com.example.khata.domain.dayStartMillis
 import com.example.khata.domain.formatPaise
 import com.example.khata.domain.monthBounds
 import com.example.khata.domain.monthTitleForOffset
-import com.example.khata.domain.shareCsvFile
-import com.example.khata.domain.sharePdfStatement
+import com.example.khata.domain.shareMonthlyReportImage
+import com.example.khata.domain.shareMonthlyReportPdf
 import com.example.khata.ui.components.AccountIcon
 import com.example.khata.ui.components.CleanProgressBar
 import com.example.khata.ui.components.InitialAvatar
@@ -648,43 +649,37 @@ fun ReportsScreen(
                 }
             }
 
-            // Export Actions
+            // Export Actions (Monthly PDF or Photo only — no CSV/DB backup)
             item {
+                val exportPayload = remember(r) {
+                    MonthlyReportExport(
+                        title = r.title,
+                        personalSpend = r.expense,
+                        peerLent = r.gave,
+                        recovered = r.got,
+                        categories = r.cats,
+                        budgets = r.budgets,
+                        accounts = r.accounts,
+                        topPeers = r.peers.map { PeerSummary(it.name, it.gave, it.got) },
+                        entries = r.entries,
+                    )
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SectionEyebrow("Export")
+                        SectionEyebrow("Export report")
                         StatusPill(
-                            text = "Offline ready",
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.secondary
+                            text = "PDF or Photo",
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         KineticCard(
-                            onClick = {
-                                val summary = listOf(
-                                    "Total Outflow: ${formatPaise(outflow)}",
-                                    "Personal Spend: ${formatPaise(r.expense)}",
-                                    "Peer Lent: ${formatPaise(r.gave)} • Recovered: ${formatPaise(r.got)}",
-                                    "Categories: ${r.cats.joinToString { "${it.name} (${formatPaise(it.total)})" }}"
-                                )
-                                val rows = r.entries.map { e ->
-                                    "${pdfRowFmt.format(Date(e.timestamp))}  |  ${e.type} ${formatPaise(e.amountPaise)}  |  " +
-                                        "${e.accountName}  |  ${e.category}  |  ${e.note.ifBlank { e.contactNameSnap ?: "-" }}"
-                                }
-                                sharePdfStatement(
-                                    context = ctx,
-                                    fileName = "khata-${r.title}.pdf",
-                                    title = "Khata Report — ${r.title}",
-                                    subtitle = "Offline ledger statement • ${r.entries.size} entries",
-                                    summaryLines = summary,
-                                    rows = rows.ifEmpty { listOf("No entries recorded in ${r.title}.") },
-                                )
-                            },
+                            onClick = { shareMonthlyReportPdf(ctx, exportPayload) },
                             cornerRadius = 16.dp,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -701,18 +696,12 @@ fun ReportsScreen(
                                 }
                                 Column {
                                     Text("PDF", style = MaterialTheme.typography.titleMedium)
-                                    Text("Statement", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Monthly report", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
                         KineticCard(
-                            onClick = {
-                                shareCsvFile(
-                                    context = ctx,
-                                    fileName = "khata-${r.title}.csv",
-                                    csvContent = buildEntriesCsv(r.entries),
-                                )
-                            },
+                            onClick = { shareMonthlyReportImage(ctx, exportPayload) },
                             cornerRadius = 16.dp,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -725,11 +714,11 @@ fun ReportsScreen(
                                     Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Filled.TableChart, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Filled.Image, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                                 }
                                 Column {
-                                    Text("CSV", style = MaterialTheme.typography.titleMedium)
-                                    Text("Spreadsheet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Photo", style = MaterialTheme.typography.titleMedium)
+                                    Text("Share image", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }

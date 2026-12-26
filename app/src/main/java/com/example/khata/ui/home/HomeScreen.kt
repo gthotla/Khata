@@ -70,6 +70,7 @@ import com.example.khata.domain.parseRupeesToPaise
 import com.example.khata.domain.sanitizeAmountInput
 import com.example.khata.domain.sendPaymentReminder
 import com.example.khata.ui.add.AddEntrySheet
+import com.example.khata.ui.components.AccountEditorDialog
 import com.example.khata.ui.components.AccountIcon
 import com.example.khata.ui.components.CleanProgressBar
 import com.example.khata.ui.components.EmptyStateCard
@@ -82,6 +83,7 @@ import com.example.khata.ui.components.ManualContactDialog
 import com.example.khata.ui.components.SectionHeader
 import com.example.khata.ui.components.SegmentedTabBar
 import com.example.khata.ui.components.StatusPill
+import com.example.khata.ui.components.accountTypeLabel
 import com.example.khata.ui.pay.PaySheet
 import kotlin.math.abs
 
@@ -119,6 +121,7 @@ fun HomeScreen(
     var editEntry by remember { mutableStateOf<EntryEntity?>(null) }
     var payTarget by remember { mutableStateOf<DebtRow?>(null) }
     var editingAccount by remember { mutableStateOf<AccountBalanceRow?>(null) }
+    var addAccountOpen by remember { mutableStateOf(false) }
     var addManualOpen by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
 
@@ -390,7 +393,11 @@ fun HomeScreen(
         if (accounts.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(title = "Accounts")
+                    SectionHeader(
+                        title = "Accounts",
+                        actionLabel = "+ Add",
+                        onAction = { addAccountOpen = true },
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(accounts, key = { it.entity.id }) { acc ->
                             KineticCard(
@@ -424,7 +431,7 @@ fun HomeScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        if (acc.entity.type.equals("CASH", true)) "Cash wallet" else "Bank account",
+                                        accountTypeLabel(acc.entity.type),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -602,40 +609,28 @@ fun HomeScreen(
         PaySheet(phone = d.phone, name = d.name, owedPaise = -d.net, onClose = { payTarget = null })
     }
     editingAccount?.let { row ->
-        var draftName by remember(row) { mutableStateOf(row.entity.name) }
-        var draftOpening by remember(row) { mutableStateOf(formatPaiseForInput(row.entity.openingBalancePaise)) }
-        AlertDialog(
-            onDismissRequest = { editingAccount = null },
-            title = { Text("Edit ${row.entity.name}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = draftName,
-                        onValueChange = { draftName = it },
-                        label = { Text("Account name") },
-                        shape = RoundedCornerShape(14.dp),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = draftOpening,
-                        onValueChange = { draftOpening = sanitizeAmountInput(it) },
-                        label = { Text("Opening balance (₹)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(14.dp),
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.updateAccount(row.entity, draftName, parseRupeesToPaise(draftOpening))
-                        editingAccount = null
-                    }
-                ) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingAccount = null }) { Text("Cancel") }
+        AccountEditorDialog(
+            title = "Edit account",
+            confirmLabel = "Save",
+            initialName = row.entity.name,
+            initialType = row.entity.type,
+            initialOpening = formatPaiseForInput(row.entity.openingBalancePaise),
+            onDismiss = { editingAccount = null },
+            onConfirm = { newName, newType, opening ->
+                vm.updateAccount(row.entity, newName, newType, opening)
+                editingAccount = null
+            }
+        )
+    }
+    if (addAccountOpen) {
+        AccountEditorDialog(
+            title = "Add account",
+            confirmLabel = "Add",
+            onDismiss = { addAccountOpen = false },
+            onConfirm = { name, type, opening ->
+                vm.addAccount(name, type, opening)
+                addAccountOpen = false
+                Toast.makeText(ctx, "Added $name", Toast.LENGTH_SHORT).show()
             }
         )
     }

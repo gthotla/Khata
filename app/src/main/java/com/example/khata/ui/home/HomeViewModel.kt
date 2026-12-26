@@ -163,7 +163,14 @@ class HomeViewModel @Inject constructor(
             )
         }
 
-    fun updateAccount(account: AccountEntity, newName: String, openingBalancePaise: Long) =
+    fun addAccount(name: String, type: String, openingBalancePaise: Long) = viewModelScope.launch {
+        val clean = name.trim()
+        if (clean.isEmpty()) return@launch
+        accountsDao.upsert(AccountEntity(name = clean, type = type, openingBalancePaise = openingBalancePaise))
+        refreshKhataWidgets(ctx)
+    }
+
+    fun updateAccount(account: AccountEntity, newName: String, newType: String, openingBalancePaise: Long) =
         viewModelScope.launch {
             val clean = newName.trim()
             if (clean.isEmpty()) return@launch
@@ -171,7 +178,7 @@ class HomeViewModel @Inject constructor(
                 entries.renameAccountInEntries(account.name, clean)
                 recurringDao.renameAccountInRules(account.name, clean)
             }
-            accountsDao.update(account.copy(name = clean, openingBalancePaise = openingBalancePaise))
+            accountsDao.update(account.copy(name = clean, type = newType, openingBalancePaise = openingBalancePaise))
             refreshKhataWidgets(ctx)
         }
 }

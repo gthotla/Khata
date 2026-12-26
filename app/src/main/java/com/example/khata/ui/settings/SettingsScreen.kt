@@ -3,10 +3,8 @@ package com.example.khata.ui.settings
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Process
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,12 +32,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -83,12 +79,13 @@ import com.example.khata.domain.formatPaise
 import com.example.khata.domain.formatPaiseForInput
 import com.example.khata.domain.parseRupeesToPaise
 import com.example.khata.domain.sanitizeAmountInput
-import com.example.khata.domain.shareCsvFile
+import com.example.khata.ui.components.AccountEditorDialog
 import com.example.khata.ui.components.AccountIcon
 import com.example.khata.ui.components.InsetDivider
 import com.example.khata.ui.components.KineticCard
 import com.example.khata.ui.components.SectionEyebrow
 import com.example.khata.ui.components.SegmentedTabBar
+import com.example.khata.ui.components.accountTypeLabel
 import com.example.khata.widget.BalancesWidgetProvider
 import com.example.khata.widget.TopOwedWidgetProvider
 import kotlinx.coroutines.launch
@@ -140,9 +137,8 @@ private fun SettingsRow(
 }
 
 /**
- * Refined Settings screen: grouped section cards with inset hairline dividers
- * (replacing 11 separate floating cards), SegmentedTabBar theme switcher,
- * animated expandable planning rows, and FAB bottom clearance.
+ * Settings screen: data lives in standard Android internal app storage (cleared only from
+ * Android Settings). No CSV export or offline database backup/restore options.
  */
 @Composable
 fun SettingsScreen(
@@ -168,25 +164,11 @@ fun SettingsScreen(
     var editingCat by remember { mutableStateOf<CategoryEntity?>(null) }
     var addCatOpen by remember { mutableStateOf(false) }
     var recurringOpen by remember { mutableStateOf(false) }
-    var restartNeeded by remember { mutableStateOf(false) }
-    var restoreFailed by remember { mutableStateOf(false) }
 
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) vm.setReminder(true) }
-    val restoreLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            if (vm.restoreFrom(uri)) {
-                restoreFailed = false
-                restartNeeded = true
-            } else {
-                restoreFailed = true
-            }
-        }
-    }
+
     val biometricOk = remember {
         BiometricManager.from(ctx).canAuthenticate(BIOMETRIC_STRONG or BIOMETRIC_WEAK) ==
             BiometricManager.BIOMETRIC_SUCCESS
@@ -204,7 +186,6 @@ fun SettingsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Minimal Header
         item {
             Text(
                 "Settings",
@@ -239,10 +220,10 @@ fun SettingsScreen(
             }
         }
 
-        // DATA & BACKUP (single grouped card)
+        // BUDGET & ACCOUNTS
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionEyebrow("Data & backup")
+                SectionEyebrow("Planning")
                 KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                     SettingsRow(
                         icon = Icons.Filled.AccountBalanceWallet,
@@ -259,137 +240,10 @@ fun SettingsScreen(
                     )
                     InsetDivider(startPadding = 60.dp)
                     SettingsRow(
-                        icon = Icons.Filled.FileDownload,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        bg = MaterialTheme.colorScheme.secondaryContainer,
-                        title = "Export CSV",
-                        subtitle = "Share complete ledger history",
-                        trailing = {
-                            TextButton(
-                                onClick = {
-                                    scope.launch {
-                                        val csv = vm.exportAllCsv()
-                                        shareCsvFile(ctx, "khata-full-history.csv", csv)
-                                    }
-                                }
-                            ) { Text("Export") }
-                        }
-                    )
-                    InsetDivider(startPadding = 60.dp)
-                    Column(
-                        Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SettingsIconBadge(
-                                Icons.Filled.Backup,
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.primaryContainer
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text("Offline database backup", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Save or restore your local .db file",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    scope.launch {
-                                        val uri = vm.backupUri()
-                                        if (uri != null) {
-                                            ctx.startActivity(
-                                                Intent.createChooser(
-                                                    Intent(Intent.ACTION_SEND).setType("application/octet-stream")
-                                                        .putExtra(Intent.EXTRA_STREAM, uri)
-                                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                                                    "Share backup"
-                                                )
-                                            )
-                                        } else {
-                                            Toast.makeText(ctx, "Backup failed.", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Back up") }
-                            OutlinedButton(
-                                onClick = { restoreLauncher.launch(arrayOf("*/*")) },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Restore") }
-                        }
-                        if (restoreFailed) {
-                            Text(
-                                "Restore failed — pick a valid Khata backup (.db) file.",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // SECURITY & REMINDERS
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionEyebrow("Security & alerts")
-                KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                    SettingsRow(
-                        icon = Icons.Filled.Lock,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        bg = MaterialTheme.colorScheme.tertiaryContainer,
-                        title = "Biometric app lock",
-                        subtitle = if (biometricOk) "Require fingerprint or face unlock"
-                        else "No biometrics enrolled on device",
-                        trailing = {
-                            Switch(
-                                checked = lock && biometricOk,
-                                enabled = biometricOk,
-                                onCheckedChange = { vm.setLock(it) }
-                            )
-                        }
-                    )
-                    InsetDivider(startPadding = 60.dp)
-                    SettingsRow(
-                        icon = Icons.Filled.NotificationsActive,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        bg = MaterialTheme.colorScheme.secondaryContainer,
-                        title = "Daily reminder",
-                        subtitle = "Notify pending peer balances daily",
-                        trailing = {
-                            Switch(
-                                checked = reminder,
-                                onCheckedChange = { on ->
-                                    if (on && !notifGranted) {
-                                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else vm.setReminder(on)
-                                }
-                            )
-                        }
-                    )
-                }
-            }
-        }
-
-        // PLANNING (single grouped card with animated expanders)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionEyebrow("Planning")
-                KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                    SettingsRow(
                         icon = Icons.Filled.AccountBalance,
                         tint = MaterialTheme.colorScheme.primary,
                         bg = MaterialTheme.colorScheme.primaryContainer,
-                        title = "Accounts & wallets",
+                        title = "Accounts & sources",
                         subtitle = "${accounts.size} configured",
                         onClick = { accountsOpen = !accountsOpen },
                         trailing = {
@@ -409,11 +263,11 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    AccountIcon(accountName = acc.name, accountType = acc.type, size = 30.dp)
+                                    AccountIcon(accountName = acc.name, accountType = acc.type, size = 32.dp)
                                     Column(Modifier.weight(1f)) {
                                         Text(acc.name, fontWeight = FontWeight.Medium)
                                         Text(
-                                            "${acc.type} • Opening ${formatPaise(acc.openingBalancePaise)}",
+                                            "${accountTypeLabel(acc.type)} • Starting ${formatPaise(acc.openingBalancePaise)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -430,7 +284,7 @@ fun SettingsScreen(
                                 onClick = { addAccountOpen = true },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("+ Add account or wallet") }
+                            ) { Text("+ Add account or source") }
                         }
                     }
 
@@ -550,7 +404,13 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 accounts.forEach { acc ->
-                                    FilterChip(rAcc == acc.name, { rAcc = acc.name }, { Text(acc.name) }, shape = CircleShape)
+                                    FilterChip(
+                                        selected = rAcc == acc.name,
+                                        onClick = { rAcc = acc.name },
+                                        leadingIcon = { AccountIcon(acc.name, acc.type, size = 18.dp) },
+                                        label = { Text(acc.name) },
+                                        shape = CircleShape
+                                    )
                                 }
                             }
                             Text("Category", style = MaterialTheme.typography.labelSmall)
@@ -641,7 +501,49 @@ fun SettingsScreen(
             }
         }
 
-        // GENERAL (Appearance, Widgets, About inside one clean grouped card)
+        // SECURITY & ALERTS
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SectionEyebrow("Security & alerts")
+                KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                    SettingsRow(
+                        icon = Icons.Filled.Lock,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        bg = MaterialTheme.colorScheme.tertiaryContainer,
+                        title = "Biometric app lock",
+                        subtitle = if (biometricOk) "Require fingerprint or face unlock"
+                        else "No biometrics enrolled on device",
+                        trailing = {
+                            Switch(
+                                checked = lock && biometricOk,
+                                enabled = biometricOk,
+                                onCheckedChange = { vm.setLock(it) }
+                            )
+                        }
+                    )
+                    InsetDivider(startPadding = 60.dp)
+                    SettingsRow(
+                        icon = Icons.Filled.NotificationsActive,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        bg = MaterialTheme.colorScheme.secondaryContainer,
+                        title = "Daily reminder",
+                        subtitle = "Notify pending peer balances daily",
+                        trailing = {
+                            Switch(
+                                checked = reminder,
+                                onCheckedChange = { on ->
+                                    if (on && !notifGranted) {
+                                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else vm.setReminder(on)
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        // GENERAL
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionEyebrow("General")
@@ -723,7 +625,7 @@ fun SettingsScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         bg = MaterialTheme.colorScheme.surfaceVariant,
                         title = "About Khata",
-                        subtitle = "Offline-first contact ledger • v1.0.2"
+                        subtitle = "Stored in device app storage • v1.0.2"
                     )
                 }
             }
@@ -841,97 +743,28 @@ fun SettingsScreen(
     }
 
     editingAccount?.let { acc ->
-        var accName by remember(acc) { mutableStateOf(acc.name) }
-        var accOpening by remember(acc) { mutableStateOf(formatPaiseForInput(acc.openingBalancePaise)) }
-        AlertDialog(
-            onDismissRequest = { editingAccount = null },
-            title = { Text("Edit account") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = accName,
-                        onValueChange = { accName = it },
-                        label = { Text("Account name") },
-                        shape = RoundedCornerShape(14.dp),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = accOpening,
-                        onValueChange = { accOpening = sanitizeAmountInput(it) },
-                        label = { Text("Opening balance (₹)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(14.dp),
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.updateAccount(acc, accName, parseRupeesToPaise(accOpening))
-                        editingAccount = null
-                    }
-                ) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingAccount = null }) { Text("Cancel") }
+        AccountEditorDialog(
+            title = "Edit account",
+            confirmLabel = "Save",
+            initialName = acc.name,
+            initialType = acc.type,
+            initialOpening = formatPaiseForInput(acc.openingBalancePaise),
+            onDismiss = { editingAccount = null },
+            onConfirm = { newName, newType, opening ->
+                vm.updateAccount(acc, newName, newType, opening)
+                editingAccount = null
             }
         )
     }
 
     if (addAccountOpen) {
-        var accName by remember { mutableStateOf("") }
-        var accType by remember { mutableStateOf("BANK") }
-        var accOpening by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { addAccountOpen = false },
-            title = { Text("New account / wallet") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(accType == "BANK", { accType = "BANK" }, { Text("Bank") }, shape = CircleShape)
-                        FilterChip(accType == "CASH", { accType = "CASH" }, { Text("Cash") }, shape = CircleShape)
-                    }
-                    OutlinedTextField(
-                        value = accName,
-                        onValueChange = { accName = it },
-                        label = { Text("Name (e.g. HDFC Bank)") },
-                        shape = RoundedCornerShape(14.dp),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = accOpening,
-                        onValueChange = { accOpening = sanitizeAmountInput(it) },
-                        label = { Text("Opening balance ₹ (optional)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(14.dp),
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (accName.isNotBlank()) {
-                            vm.addAccount(accName, accType, parseRupeesToPaise(accOpening))
-                            addAccountOpen = false
-                        }
-                    }
-                ) { Text("Add") }
-            },
-            dismissButton = {
-                TextButton(onClick = { addAccountOpen = false }) { Text("Cancel") }
-            }
-        )
-    }
-
-    if (restartNeeded) {
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Restart required") },
-            text = { Text("Backup restored. Restart the app to finish.") },
-            confirmButton = {
-                TextButton(onClick = { Process.killProcess(Process.myPid()) }) { Text("Restart now") }
+        AccountEditorDialog(
+            title = "Add account",
+            confirmLabel = "Add",
+            onDismiss = { addAccountOpen = false },
+            onConfirm = { name, type, opening ->
+                vm.addAccount(name, type, opening)
+                addAccountOpen = false
             }
         )
     }
