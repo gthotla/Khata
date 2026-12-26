@@ -1,30 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Indigo squircle (Stitch ledgerflow_app_logo) -->
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Indigo squircle background -->
     <path
         android:fillColor="#4F46E5"
         android:pathData="M22,4h64a18,18 0 0,1 18,18v64a18,18 0 0,1 -18,18h-64a18,18 0 0,1 -18,-18v-64a18,18 0 0,1 18,-18z" />
-    <!-- White $ glyph -->
+    <!-- Crisp white Indian Rupee (₹) glyph -->
+    <!-- Top bar -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="7"
+        android:strokeWidth="7.5"
         android:strokeLineCap="round"
-        android:pathData="M54,26v56" />
+        android:strokeLineJoin="round"
+        android:pathData="M34,29 L74,29" />
+    <!-- Second bar -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="7"
+        android:strokeWidth="7.5"
         android:strokeLineCap="round"
-        android:pathData="M70,42C70,34 62,30 54,30C43,30 37,35 37,43C37,59 71,55 71,71C71,79 63,84 54,84C46,84 39,80 37,74" />
-    <!-- Green sync dot (circle via arcs) -->
-    <path
-        android:fillColor="#10B981"
-        android:pathData="M79,20a9,9 0 1,0 0.1,0z" />
+        android:strokeLineJoin="round"
+        android:pathData="M34,43 L74,43" />
+    <!-- Bowl curve and diagonal stem -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="3"
-        android:pathData="M79,20a9,9 0 1,0 0.1,0z" />
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M43,29 C56.5,29 63.5,35.5 63.5,44.5 C63.5,53.5 55.5,60 41,60 L35,60 L64,82" />
 </vector>
