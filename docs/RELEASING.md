@@ -1,103 +1,88 @@
 # Releasing Khata
 
-Khata is shared only as an APK on GitHub Releases. All commands are Windows PowerShell, run from the repo root.
+Khata is shared only as an APK on GitHub Releases. **Pushing a version tag publishes a release.** The workflow `.github/workflows/release.yml` then tests, builds, signs and publishes the app. Never push a `v` tag to try something out.
 
-## Read first: choose the signing key
+Commands are Windows PowerShell, run from the repo root.
 
-Android installs an update over an existing app only if it is signed with a matching key.
+## The signing key
 
-The APKs made so far (`Khata-v1.0.0.apk` to `Khata-v1.0.2.apk`) are signed with the **Android debug key** of the PC that built them (`CN=Android Debug`, SHA-256 starting `E4:74:6E:79`). You must pick one of these before the next release. It is the owner's decision.
+Android installs an update over an existing app only if both are signed with the same key. Khata's release key is a file only the owner has, `khata-release.jks`, with the alias `khata`.
 
-| | A. New release key | B. Keep the debug key |
-|---|---|---|
-| Existing users | Must uninstall first. **All their Khata data on the phone is lost.** | Update normally, data stays. |
-| Safety | Private key protected by your own password. | Password is the public Android default, so anyone who gets the file can sign as you. |
-| Risk | Losing the key or password ends updates. | The file is `%USERPROFILE%\.android\debug.keystore`. If it is deleted, Android tools create a different one and updates end. |
+| Where | What |
+|---|---|
+| Owner's PC, outside the repo | `khata-keys\khata-release.jks` in the owner's user folder |
+| Two backups | For example a USB drive and private cloud storage |
+| Password manager | The key's password |
+| GitHub Actions secrets | `KEYSTORE_BASE64` (the key file as text) and `KEYSTORE_PASSWORD` |
 
-Reusing the same debug keystore is the simple way to keep in-place updates. (Android 9 and later also support rotating from an old key to a new one. That needs extra signing steps, does not cover Android 8, and is not set up or tested here.)
+- If the key file or its password is lost, existing users can never update again. GitHub does not let anyone download a secret, so it is not a backup.
+- Never commit the key, the password or `keystore.properties`. Never paste them into a chat, an issue or an AI tool.
+- Agents must not create, replace, read or ask for the key or the password.
 
-If you pick A, tell users before they uninstall. Version 1.0.2 has a backup option in Settings, but the current app code has **no restore or import**, so a backup made there cannot be loaded into the new version.
-
-## 1. Set up the key (once)
-
-Option A, make a new key. `keytool` asks you for a password; type it there, not on the command line.
+If the secrets ever need setting again, the owner runs these. The second one asks for the password.
 
 ```powershell
-New-Item -ItemType Directory -Force "$HOME\khata-keys"
-& "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -v -keystore "$HOME\khata-keys\khata-release.jks" -alias khata -keyalg RSA -keysize 4096 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\khata-keys\khata-release.jks")) | gh secret set KEYSTORE_BASE64
 ```
 
-Option B needs no new key. Your values are:
-
-```properties
-storeFile=C:/Users/YOUR_NAME/.android/debug.keystore
-storePassword=android
-keyAlias=androiddebugkey
-keyPassword=android
+```powershell
+gh secret set KEYSTORE_PASSWORD
 ```
 
-Either way, **back up the key file in two places** outside the repo (for example a USB drive and private cloud storage), and keep the password in a password manager. Losing either means users cannot update.
+## The first release with this key
 
-## 2. Fill in keystore.properties (once)
+Everything up to 1.0.2 was signed with other, temporary keys, so the first release with this key **cannot install over them**. People must uninstall the old app first, which deletes their Khata data. The current code cannot load backups made in 1.0.2. Say this under "Before you update" in that release's notes. Later releases update normally.
+
+## Steps for every release
+
+1. **Raise the version.** In `app/build.gradle.kts`, increase `versionCode` by at least 1 and set `versionName` to `X.Y.Z`. If the About row in Settings has the version typed in by hand, change it too.
+2. **Write the notes** in `docs/releases/vX.Y.Z.md`, following [RELEASE-NOTES.md](RELEASE-NOTES.md). This file becomes the text of the release.
+3. **Merge both into `main`** and wait for the owner to say the release can go out.
+4. **Push the tag** from an up-to-date `main`:
+
+   ```powershell
+   git switch main
+   git pull
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+5. **Watch the build** on the Actions page. When it finishes, open the release and check the title, the notes and the file `Khata-vX.Y.Z.apk`.
+6. **Test the update** on a phone: install the previous release, add a few entries, install the new one over it, and check the entries are still there. For the first release with this key, test a fresh install instead.
+
+Do not create the release by hand and do not use GitHub's "Generate release notes". The workflow does the publishing.
+
+## What the workflow checks
+
+It stops without publishing when:
+
+- the tag does not match `versionName`
+- `docs/releases/vX.Y.Z.md` is missing or empty, or contains "Full Changelog"
+- a signing secret is missing or the password is wrong
+- a test fails
+- the APK is not signed, or is signed with a debug key
+
+To retry after fixing a problem, delete the tag, merge the fix, then tag again. Only do this if nothing was published:
+
+```powershell
+git push origin --delete vX.Y.Z
+git tag -d vX.Y.Z
+```
+
+**Build check without publishing:** on the Actions page choose "Release APK", then "Run workflow". It builds, signs and checks the app, and publishes nothing.
+
+The "Check the signature" step prints the certificate's SHA-256. It must be the same for every release made with this key.
+
+## Optional: a signed build on the owner's PC
 
 ```powershell
 Copy-Item keystore.properties.example keystore.properties
 notepad keystore.properties
-```
-
-- Use forward slashes in `storeFile`.
-- A new key made with the command above has one password: use it for both `storePassword` and `keyPassword`.
-- A backslash in a password must be written twice.
-- The file is ignored by git. Never commit it or the key.
-
-## 3. Raise the version
-
-In `app/build.gradle.kts`, increase `versionCode` by at least 1 and set `versionName` to `X.Y.Z`.
-
-Also update version text shown in the app: the About row in `app/src/main/java/com/example/khata/ui/settings/SettingsScreen.kt` has `v1.0.2` typed in by hand.
-
-Commit and merge these changes before building.
-
-## 4. Build
-
-```powershell
 .\gradlew.bat :app:assembleRelease
 ```
 
-The APK is `app\build\outputs\apk\release\app-release.apk`. If the file is named `app-release-unsigned.apk`, `keystore.properties` was not found; do not publish it.
-
-## 5. Verify the signature and name the file
-
-```powershell
-$bt = (Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\build-tools" | Sort-Object Name | Select-Object -Last 1).FullName
-& "$bt\apksigner.bat" verify --verbose --print-certs app\build\outputs\apk\release\app-release.apk
-Copy-Item app\build\outputs\apk\release\app-release.apk Khata-vX.Y.Z.apk
-```
-
-Expect `Verifies`, and the same certificate SHA-256 as your previous release (except the first release after switching keys).
-
-## 6. Test the update
-
-On a test phone or emulator, install the previous release, add a few entries, then install the new one over it:
-
-```powershell
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-& $adb install Khata-vPREVIOUS.apk
-# open the app and add some entries, then:
-& $adb install -r Khata-vX.Y.Z.apk
-```
-
-Check that the app opens and the entries are still there. After switching to a new key this second install is expected to fail until the old app is uninstalled.
-
-## 7. Tag and publish
-
-Write the notes in a file outside the repo, following [RELEASE-NOTES.md](RELEASE-NOTES.md). Then, from an up-to-date `main`:
-
-```powershell
-git tag vX.Y.Z
-git push origin vX.Y.Z
-gh release create vX.Y.Z Khata-vX.Y.Z.apk --title "Khata X.Y.Z" --notes-file "$env:TEMP\khata-notes.md"
-```
+- Use forward slashes in `storeFile`, `khata` as `keyAlias`, and the same password twice. Write a backslash in the password as two.
+- The result is `app\build\outputs\apk\release\app-release.apk`. If it is called `app-release-unsigned.apk`, `keystore.properties` was not found.
 
 ## For users
 

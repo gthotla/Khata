@@ -1,0 +1,71 @@
+/* Same markup for light and dark. Only these values change. Force dark: add class="dark" to <html>. */
+:root {
+  --heroBg: #000000;
+  --onHero: #FFFFFF;
+  --onHeroMuted: #B4B4B4;
+  --heroControl: #2A2A2A;
+  --heroTrack: #3D3D3D;
+  --heroBarSecond: #757575;
+  --heroPrimary: #FFFFFF;
+  --onHeroPrimary: #000000;
+  --sheet: #FFFFFF;
+  --ink: #000000;
+  --muted: #5E5E5E;
+  --line: #E8E8E8;
+  --soft: #F3F3F3;
+  --fieldBorder: #8A8A8A;
+  --switchOff: #A6A6A6;
+  --primary: #000000;
+  --onPrimary: #FFFFFF;
+  --credit: #0A7A3E;
+  --debit: #C8102E;
+  --onHeroDebit: #FF6B70;
+  --onHeroCredit: #3DD17F;
+}
+@media (prefers-color-scheme: dark) { :root:not(.light) {
+  --heroBg: #000000;
+  --onHero: #FFFFFF;
+  --onHeroMuted: #ABABAB;
+  --heroControl: #262626;
+  --heroTrack: #3A3A3A;
+  --heroBarSecond: #757575;
+  --heroPrimary: #FFFFFF;
+  --onHeroPrimary: #000000;
+  --sheet: #171717;
+  --ink: #FFFFFF;
+  --muted: #ABABAB;
+  --line: #333333;
+  --soft: #292929;
+  --fieldBorder: #7A7A7A;
+  --switchOff: #5C5C5C;
+  --primary: #FFFFFF;
+  --onPrimary: #000000;
+  --credit: #3DD17F;
+  --debit: #FF6B70;
+  --onHeroDebit: #FF6B70;
+  --onHeroCredit: #3DD17F;
+} }
+:root.dark {
+  --heroBg: #000000;
+  --onHero: #FFFFFF;
+  --onHeroMuted: #ABABAB;
+  --heroControl: #262626;
+  --heroTrack: #3A3A3A;
+  --heroBarSecond: #757575;
+  --heroPrimary: #FFFFFF;
+  --onHeroPrimary: #000000;
+  --sheet: #171717;
+  --ink: #FFFFFF;
+  --muted: #ABABAB;
+  --line: #333333;
+  --soft: #292929;
+  --fieldBorder: #7A7A7A;
+  --switchOff: #5C5C5C;
+  --primary: #FFFFFF;
+  --onPrimary: #000000;
+  --credit: #3DD17F;
+  --debit: #FF6B70;
+  --onHeroDebit: #FF6B70;
+  --onHeroCredit: #3DD17F;
+}
+body { margin: 0; }
