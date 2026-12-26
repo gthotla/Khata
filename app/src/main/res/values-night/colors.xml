@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_text_primary">#F8FAFC</color>
-    <color name="widget_text_muted">#94A3B8</color>
+    <color name="widget_bg">#171717</color>
+    <color name="widget_row_bg">#292929</color>
+    <color name="widget_line">#333333</color>
+    <color name="widget_text_primary">#FFFFFF</color>
+    <color name="widget_text_muted">#ABABAB</color>
+    <color name="widget_credit">#3DD17F</color>
+    <color name="widget_debit">#FF6B70</color>
 </resources>

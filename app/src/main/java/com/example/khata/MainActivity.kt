@@ -73,6 +73,8 @@ class MainActivity : FragmentActivity() {
             val lockState by settings.data.map<Preferences, Boolean?> { it[Prefs.APP_LOCK] == true }
                 .collectAsState(initial = null)
             var unlocked by rememberSaveable { mutableStateOf(false) }
+            var openingPlayed by rememberSaveable { mutableStateOf(false) }
+            var isRelockReturn by rememberSaveable { mutableStateOf(false) }
             var backgroundedAt by rememberSaveable { mutableLongStateOf(0L) }
             val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -89,6 +91,7 @@ class MainActivity : FragmentActivity() {
                                 System.currentTimeMillis() - backgroundedAt > RELOCK_AFTER_MS
                             ) {
                                 unlocked = false
+                                isRelockReturn = true
                             }
                             backgroundedAt = 0L
                         }
@@ -105,15 +108,33 @@ class MainActivity : FragmentActivity() {
                 else -> isSystemInDarkTheme()
             }
             KhataTheme(dark) {
-                if (lockState == null) {
-                    Box(Modifier.fillMaxSize().background(Khata.colors.heroBg))
-                } else if (lockState == true && !unlocked) {
-                    LockGate(onUnlock = { unlocked = true })
-                } else {
-                    KhataNav(
-                        pendingLedgerPhone = pendingLedgerPhone.value,
-                        onConsumedPendingLedger = { pendingLedgerPhone.value = null },
-                    )
+                when {
+                    lockState == null -> {
+                        Box(Modifier.fillMaxSize().background(Khata.colors.heroBg))
+                    }
+                    lockState == true && !unlocked -> {
+                        LockGate(
+                            playFullAnimation = !isRelockReturn && !openingPlayed,
+                            onAnimationDone = { openingPlayed = true },
+                            onUnlock = {
+                                openingPlayed = true
+                                unlocked = true
+                            },
+                        )
+                    }
+                    lockState == false && !openingPlayed -> {
+                        com.example.khata.ui.lock.OpeningScreen(
+                            isLocked = false,
+                            playFullAnimation = true,
+                            onAnimationComplete = { openingPlayed = true },
+                        )
+                    }
+                    else -> {
+                        KhataNav(
+                            pendingLedgerPhone = pendingLedgerPhone.value,
+                            onConsumedPendingLedger = { pendingLedgerPhone.value = null },
+                        )
+                    }
                 }
             }
         }
@@ -129,10 +150,15 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-private fun LockGate(onUnlock: () -> Unit) {
+private fun LockGate(
+    playFullAnimation: Boolean,
+    onAnimationDone: () -> Unit,
+    onUnlock: () -> Unit,
+) {
     val activity = LocalContext.current as FragmentActivity
-    var failed by remember { mutableStateOf(false) }
+    var failedMsg by remember { mutableStateOf<String?>(null) }
     var noScreenLock by remember { mutableStateOf(false) }
+    var animDone by remember { mutableStateOf(!playFullAnimation) }
 
     fun auth() {
         val mgr = androidx.biometric.BiometricManager.from(activity)
@@ -153,13 +179,16 @@ private fun LockGate(onUnlock: () -> Unit) {
             ContextCompat.getMainExecutor(activity),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    failedMsg = null
                     onUnlock()
                 }
                 override fun onAuthenticationError(code: Int, errString: CharSequence) {
-                    if (code != BiometricPrompt.ERROR_USER_CANCELED &&
-                        code != BiometricPrompt.ERROR_NEGATIVE_BUTTON
-                    ) {
-                        failed = true
+                    when (code) {
+                        BiometricPrompt.ERROR_LOCKOUT, BiometricPrompt.ERROR_LOCKOUT_PERMANENT ->
+                            failedMsg = "Too many tries. Wait 30 seconds."
+                        BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_NEGATIVE_BUTTON ->
+                            Unit
+                        else -> failedMsg = "That didn't match. Try again."
                     }
                 }
             }
@@ -179,48 +208,24 @@ private fun LockGate(onUnlock: () -> Unit) {
         prompt.authenticate(infoBuilder.build())
     }
 
-    LaunchedEffect(Unit) { auth() }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Khata.colors.heroBg)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        KhataIcon(resId = R.drawable.ic_k_lock, size = 48.dp, tint = Khata.colors.onHero)
-        Spacer(Modifier.height(16.dp))
-        Text("Khata is locked", style = KhataType.sheet24, color = Khata.colors.onHero)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = when {
-                noScreenLock -> "Set a screen lock on your phone to open Khata."
-                failed -> "That didn't match. Try again."
-                else -> "Confirm it's you to open your ledger"
-            },
-            style = KhataType.body16,
-            color = if (failed) Khata.colors.onHeroDebit else Khata.colors.onHeroMuted,
-        )
-        Spacer(Modifier.height(24.dp))
-        if (noScreenLock) {
-            MainButton(
-                label = "Phone settings",
-                onHero = true,
-                onClick = {
-                    runCatching {
-                        activity.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
-                    }
-                },
-                height = 60.dp,
-            )
-        } else {
-            MainButton(
-                label = if (failed) "Try again" else "Unlock",
-                iconRes = R.drawable.ic_k_finger,
-                onHero = true,
-                onClick = { auth() },
-                height = 60.dp,
-            )
-        }
+    LaunchedEffect(animDone) {
+        if (animDone) auth()
     }
+
+    com.example.khata.ui.lock.OpeningScreen(
+        isLocked = true,
+        playFullAnimation = playFullAnimation,
+        failedMessage = failedMsg,
+        noScreenLock = noScreenLock,
+        onUnlockClick = { auth() },
+        onOpenSecuritySettings = {
+            runCatching {
+                activity.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+            }
+        },
+        onAnimationComplete = {
+            animDone = true
+            onAnimationDone()
+        },
+    )
 }

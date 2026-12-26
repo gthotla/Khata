@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,52 +17,49 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Khata • Balances"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/widget_balances_label"
             android:textColor="@color/widget_text_primary"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/widget_balances_peer_get"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/widget_pill_green"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="2dp"
+            android:fontFamily="sans-serif-medium"
             android:text="Get ₹0"
-            android:textColor="#059669"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textColor="@color/widget_credit"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/widget_balances_peer_owe"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/widget_pill_red"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="2dp"
+            android:layout_marginStart="10dp"
+            android:fontFamily="sans-serif-medium"
             android:text="Owe ₹0"
-            android:textColor="#E11D48"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textColor="@color/widget_debit"
+            android:textSize="12sp" />
     </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="10dp"
+        android:background="@color/widget_line" />
 
     <LinearLayout
         android:id="@+id/acc_row_1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:background="@drawable/widget_row_bg"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="7dp">
+        android:orientation="horizontal">
 
         <ImageView
             android:id="@+id/acc_icon_1"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:src="@drawable/ic_bank_cash" />
 
         <TextView
@@ -72,37 +69,34 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:fontFamily="sans-serif"
             android:maxLines="1"
             android:text="Cash"
-            android:textColor="@color/widget_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="@color/widget_text_muted"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/acc_bal_1"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
             android:text="₹0"
             android:textColor="@color/widget_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textSize="15sp" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/acc_row_2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:background="@drawable/widget_row_bg"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="7dp">
+        android:orientation="horizontal">
 
         <ImageView
             android:id="@+id/acc_icon_2"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:src="@drawable/ic_bank_union" />
 
         <TextView
@@ -112,37 +106,34 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:fontFamily="sans-serif"
             android:maxLines="1"
             android:text="Union Bank"
-            android:textColor="@color/widget_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="@color/widget_text_muted"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/acc_bal_2"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
             android:text="₹0"
             android:textColor="@color/widget_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textSize="15sp" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/acc_row_3"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:background="@drawable/widget_row_bg"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="7dp">
+        android:orientation="horizontal">
 
         <ImageView
             android:id="@+id/acc_icon_3"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:src="@drawable/ic_bank_sbi" />
 
         <TextView
@@ -152,19 +143,19 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:fontFamily="sans-serif"
             android:maxLines="1"
             android:text="SBI Bank"
-            android:textColor="@color/widget_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="@color/widget_text_muted"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/acc_bal_3"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
             android:text="₹0"
             android:textColor="@color/widget_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textSize="15sp" />
     </LinearLayout>
 </LinearLayout>

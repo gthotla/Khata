@@ -63,11 +63,22 @@ class DailyWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         mgr.createNotificationChannel(
             NotificationChannel(CHANNEL, "Payment reminders", NotificationManager.IMPORTANCE_DEFAULT)
         )
+        val openIntent = android.content.Intent(applicationContext, com.example.khata.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = android.app.PendingIntent.getActivity(
+            applicationContext,
+            10,
+            openIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
         val text = "To collect ${formatPaise(collect)} • To pay ${formatPaise(pay)}"
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(com.example.khata.R.drawable.ic_stat_khata)
+            .setColor(android.graphics.Color.BLACK)
             .setContentTitle("Khata: pending balances")
             .setContentText(text)
+            .setContentIntent(pi)
             .setAutoCancel(true)
             .build()
         try {
