@@ -11,27 +11,33 @@ A contact-first, offline-first Android expense tracker where every contact is a 
 
 ## Features
 
-- **Contact-Centric Ledgers:** Track what you gave (`You Gave`) and what you borrowed (`You Got`) per contact, with running balances and settle-all support.
-- **Quick Add:** Fast entry logging with system numeric keyboard, categories, notes, and group split toggle.
-- **UPI Payments:** Pay balances directly using installed UPI apps detected on your device.
-- **Reports & Insights:** Monthly spend tracking, category donut charts, budget bars, and 6-month trends.
-- **Reminders & Recurring Entries:** Daily WorkManager checks for recurring entries and pending-balance notifications, plus WhatsApp/SMS reminder sharing.
-- **Privacy & Offline-First:** All data stays on-device in Room (SQLite). No cloud sync or SMS-reading permissions.
-- **Backup & Security:** CSV/PDF statement export, local database backup/restore, and biometric app lock.
+- **Contact-Centric Ledgers:** Track what you gave (`You gave`) and what you got (`You got`) per contact, with running balances and settle-all support.
+- **Full-Screen Entry Flow:** Add and edit entries on a full screen with categories, notes, custom date and time picker, and live equal-split previews.
+- **Multiple Accounts:** Track cash, bank accounts, and other money sources with clear icons and starting balances.
+- **UPI Payments:** Pay balances directly using installed UPI apps detected on your device, with a confirmation step when you return.
+- **Reports & Exports:** Monthly or custom date-range breakdowns, category limits, 6-month trends, and structured PDF or photo report sharing.
+- **Reminders & Monthly Entries:** Daily background checks for monthly entries and pending-balance notifications, plus reminder sharing.
+- **Privacy & Offline-First:** All data stays on-device in Android app storage with no account, cloud sync, or SMS-reading permissions. Protected with biometric or device PIN/pattern lock.
 
 ## Screenshots
 
 <table>
   <tr>
-    <td align="center"><b>Home</b><br/><img src="docs/screenshots/readme/home.png" width="160" alt="Home" /></td>
-    <td align="center"><b>Home (Dark)</b><br/><img src="docs/screenshots/readme/home_dark.png" width="160" alt="Home Dark" /></td>
-    <td align="center"><b>History</b><br/><img src="docs/screenshots/readme/history.png" width="160" alt="History" /></td>
-    <td align="center"><b>Reports</b><br/><img src="docs/screenshots/readme/reports.png" width="160" alt="Reports" /></td>
+    <td align="center"><b>Home</b><br/><img src="docs/screenshots/ink-redesign/02_home_light.png" width="160" alt="Home" /></td>
+    <td align="center"><b>Home (Dark)</b><br/><img src="docs/screenshots/ink-redesign/03_home_dark.png" width="160" alt="Home Dark" /></td>
+    <td align="center"><b>History</b><br/><img src="docs/screenshots/ink-redesign/04_history_light.png" width="160" alt="History" /></td>
+    <td align="center"><b>Reports</b><br/><img src="docs/screenshots/ink-redesign/05_reports_light.png" width="160" alt="Reports" /></td>
   </tr>
   <tr>
-    <td align="center"><b>Contact Ledger</b><br/><img src="docs/screenshots/readme/ledger.png" width="160" alt="Contact Ledger" /></td>
-    <td align="center"><b>Contacts Hub</b><br/><img src="docs/screenshots/readme/contacts.png" width="160" alt="Contacts Hub" /></td>
-    <td align="center"><b>Settings</b><br/><img src="docs/screenshots/readme/settings.png" width="160" alt="Settings" /></td>
+    <td align="center"><b>Contacts</b><br/><img src="docs/screenshots/ink-redesign/06_contacts_light.png" width="160" alt="Contacts" /></td>
+    <td align="center"><b>Ledger</b><br/><img src="docs/screenshots/ink-redesign/07_ledger_light.png" width="160" alt="Ledger" /></td>
+    <td align="center"><b>Settings</b><br/><img src="docs/screenshots/ink-redesign/08_settings_light.png" width="160" alt="Settings" /></td>
+    <td align="center"><b>Settings (Dark)</b><br/><img src="docs/screenshots/ink-redesign/09_settings_dark.png" width="160" alt="Settings Dark" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Accounts</b><br/><img src="docs/screenshots/ink-redesign/10_accounts_light.png" width="160" alt="Accounts" /></td>
+    <td align="center"><b>Lock Screen</b><br/><img src="docs/screenshots/ink-redesign/01_opening_lock.png" width="160" alt="Lock Screen" /></td>
+    <td align="center"><b>About</b><br/><img src="docs/screenshots/ink-redesign/11_about_light.png" width="160" alt="About" /></td>
     <td></td>
   </tr>
 </table>
