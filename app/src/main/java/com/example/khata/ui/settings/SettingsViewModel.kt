@@ -1,9 +1,6 @@
 package com.example.khata.ui.settings
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.net.Uri
-import androidx.core.content.FileProvider
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -19,29 +16,23 @@ import com.example.khata.data.DEFAULT_ACCOUNTS
 import com.example.khata.data.EntryDao
 import com.example.khata.data.EntryEntity
 import com.example.khata.data.EntryType
-import com.example.khata.data.KhataDb
 import com.example.khata.data.Prefs
 import com.example.khata.data.RecurringDao
 import com.example.khata.data.RecurringEntity
-import com.example.khata.domain.buildEntriesCsv
 import com.example.khata.widget.refreshKhataWidgets
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import javax.inject.Inject
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val db: KhataDb,
     @ApplicationContext private val ctx: Context,
     private val categories: CategoryDao,
     private val recurring: RecurringDao,
@@ -129,7 +120,7 @@ class SettingsViewModel @Inject constructor(
         refreshKhataWidgets(ctx)
     }
 
-    fun updateAccount(account: AccountEntity, newName: String, openingBalancePaise: Long) =
+    fun updateAccount(account: AccountEntity, newName: String, newType: String, openingBalancePaise: Long) =
         viewModelScope.launch {
             val clean = newName.trim()
             if (clean.isEmpty()) return@launch
@@ -137,7 +128,7 @@ class SettingsViewModel @Inject constructor(
                 entries.renameAccountInEntries(account.name, clean)
                 recurring.renameAccountInRules(account.name, clean)
             }
-            accountsDao.update(account.copy(name = clean, openingBalancePaise = openingBalancePaise))
+            accountsDao.update(account.copy(name = clean, type = newType, openingBalancePaise = openingBalancePaise))
             refreshKhataWidgets(ctx)
         }
 
@@ -201,70 +192,5 @@ class SettingsViewModel @Inject constructor(
         }
         if (posted > 0) refreshKhataWidgets(ctx)
         return posted
-    }
-
-    suspend fun exportAllCsv(): String {
-        val rows = entries.monthEntries(0L, Long.MAX_VALUE)
-        return buildEntriesCsv(rows)
-    }
-
-    /** Copies the db (after a WAL checkpoint) to cache and returns a shareable URI. */
-    suspend fun backupUri(): Uri? = withContext(Dispatchers.IO) {
-        try {
-            db.openHelper.writableDatabase.execSQL("pragma wal_checkpoint(TRUNCATE)")
-            val src = ctx.getDatabasePath("khata.db")
-            val dst = File(ctx.cacheDir, "khata-backup.db")
-            src.copyTo(dst, overwrite = true)
-            FileProvider.getUriForFile(ctx, "${ctx.packageName}.provider", dst)
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    /**
-     * Validates [uri] as a genuine Khata SQLite DB before closing Room,
-     * cleaning up -wal/-shm files, and replacing khata.db.
-     */
-    suspend fun restoreFrom(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        val temp = File(ctx.cacheDir, "restore-check.db")
-        try {
-            val copied = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                temp.outputStream().use { output -> input.copyTo(output) }
-                true
-            } ?: false
-            if (!copied || !isValidKhataDb(temp)) return@withContext false
-
-            db.close()
-            val target = ctx.getDatabasePath("khata.db")
-            File("${target.absolutePath}-wal").delete()
-            File("${target.absolutePath}-shm").delete()
-            temp.copyTo(target, overwrite = true)
-            true
-        } catch (_: Exception) {
-            false
-        } finally {
-            temp.delete()
-        }
-    }
-
-    private fun isValidKhataDb(file: File): Boolean {
-        if (!file.exists() || file.length() < 100) return false
-        val header = ByteArray(16)
-        file.inputStream().use { if (it.read(header) < 16) return false }
-        if (String(header, Charsets.US_ASCII) != "SQLite format 3\u0000") return false
-
-        var checkDb: SQLiteDatabase? = null
-        return try {
-            checkDb = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
-            val tables = mutableSetOf<String>()
-            checkDb.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { c ->
-                while (c.moveToNext()) tables += c.getString(0)
-            }
-            tables.containsAll(listOf("contacts", "entries", "categories", "recurring"))
-        } catch (_: Exception) {
-            false
-        } finally {
-            checkDb?.close()
-        }
     }
 }
