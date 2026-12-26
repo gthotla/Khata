@@ -207,18 +207,18 @@ fun OpeningScreen(
                         scale(rupeeScale, rupeeScale, pivot = Offset.Zero)
                         translate(left = -51f, top = -63f)
                     }) {
-                        val bm = BlendMode.Difference
+                        val inkColor = if (isLocked && segment(t, 1156f, 340f) > 0.35f) Color.Black else Color.White
                         if (l1 > 0f) {
                             val w = 62f * l1
-                            drawRect(Color.White, Offset(51f - w / 2f, 8.5f), Size(w, 11f), blendMode = bm)
+                            drawRect(inkColor, Offset(51f - w / 2f, 8.5f), Size(w, 11f))
                         }
                         if (l2 > 0f) {
                             val w = 62f * l2
-                            drawRect(Color.White, Offset(51f - w / 2f, 34.5f), Size(w, 11f), blendMode = bm)
+                            drawRect(inkColor, Offset(51f - w / 2f, 34.5f), Size(w, 11f))
                         }
                         if (l3 > 0f) {
                             val w = 22f * l3
-                            drawRect(Color.White, Offset(31f + l3Shift - w / 2f, 60.5f), Size(w, 11f), blendMode = bm)
+                            drawRect(inkColor, Offset(31f + l3Shift - w / 2f, 60.5f), Size(w, 11f))
                         }
                         if (curveP > 0f) {
                             val fullCurve = Path().apply {
@@ -232,19 +232,17 @@ fun OpeningScreen(
                             pm.getSegment(0f, pm.length * curveP, seg, true)
                             drawPath(
                                 path = seg,
-                                color = Color.White,
+                                color = inkColor,
                                 style = Stroke(width = 11f, cap = StrokeCap.Butt),
-                                blendMode = bm,
                             )
                         }
                         if (legP > 0f) {
                             drawLine(
-                                color = Color.White,
+                                color = inkColor,
                                 start = Offset(22f, 64f),
                                 end = Offset(22f + 46f * legP, 64f + 49f * legP),
                                 strokeWidth = 12f,
                                 cap = StrokeCap.Butt,
-                                blendMode = bm,
                             )
                         }
                     }

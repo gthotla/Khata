@@ -182,7 +182,7 @@ fun PickContactScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             RoundIconButton(
-                                iconRes = R.drawable.ic_k_back,
+                                iconRes = R.drawable.ic_k_left,
                                 contentDescription = "Back",
                                 onClick = onBack,
                                 onHero = true,

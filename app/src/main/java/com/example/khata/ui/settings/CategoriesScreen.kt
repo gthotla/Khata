@@ -74,7 +74,7 @@ fun CategoriesScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundIconButton(iconRes = R.drawable.ic_k_back, contentDescription = "Back", onClick = onBack, onHero = true)
+                RoundIconButton(iconRes = R.drawable.ic_k_left, contentDescription = "Back", onClick = onBack, onHero = true)
                 RoundIconButton(iconRes = R.drawable.ic_k_plus, contentDescription = "New category", onClick = onAddCategory, onHero = true)
             }
             Text("Categories", style = KhataType.title40, color = c.onHero)

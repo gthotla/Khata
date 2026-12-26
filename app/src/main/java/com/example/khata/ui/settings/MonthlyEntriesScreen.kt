@@ -89,7 +89,7 @@ fun MonthlyEntriesScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundIconButton(iconRes = R.drawable.ic_k_back, contentDescription = "Back", onClick = onBack, onHero = true)
+                RoundIconButton(iconRes = R.drawable.ic_k_left, contentDescription = "Back", onClick = onBack, onHero = true)
                 RoundIconButton(iconRes = R.drawable.ic_k_plus, contentDescription = "New monthly entry", onClick = onAddRule, onHero = true)
             }
             Text("Monthly entries", style = KhataType.title40, color = c.onHero)

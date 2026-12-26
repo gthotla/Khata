@@ -11,7 +11,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.example.khata.data.AccountFlow
 import com.example.khata.data.CategoryDetail
@@ -26,7 +25,7 @@ private val reportDateFmt = SimpleDateFormat("MMM d", Locale.US)
 private val reportGenFmt = SimpleDateFormat("d MMM yyyy, h:mm a", Locale.US)
 
 private val REPORT_PALETTE = listOf(
-    Color.parseColor("#4F46E5"),
+    Color.parseColor("#000000"),
     Color.parseColor("#10B981"),
     Color.parseColor("#818CF8"),
     Color.parseColor("#E11D48"),
@@ -71,7 +70,7 @@ fun shareMonthlyReportPdf(context: Context, report: MonthlyReportExport) {
         val margin = 36f
         val contentWidth = pageWidth - margin * 2
 
-        val primary = Color.parseColor("#4F46E5")
+        val primary = Color.parseColor("#000000")
         val credit = Color.parseColor("#059669")
         val debit = Color.parseColor("#E11D48")
         val ink = Color.parseColor("#0F172A")
@@ -347,7 +346,7 @@ fun shareMonthlyReportPdf(context: Context, report: MonthlyReportExport) {
         }
         context.startActivity(Intent.createChooser(intent, "Share Monthly PDF"))
     } catch (_: Exception) {
-        Toast.makeText(context, "Unable to generate PDF.", Toast.LENGTH_SHORT).show()
+        throw IllegalStateException("Unable to generate PDF")
     }
 }
 
@@ -372,7 +371,7 @@ fun renderMonthlyReportBitmap(report: MonthlyReportExport): Bitmap {
     val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
 
-    val primary = Color.parseColor("#4F46E5")
+    val primary = Color.parseColor("#000000")
     val credit = Color.parseColor("#059669")
     val debit = Color.parseColor("#E11D48")
     val ink = Color.parseColor("#0F172A")
@@ -548,7 +547,7 @@ fun shareMonthlyReportImage(context: Context, report: MonthlyReportExport) {
         }
         context.startActivity(Intent.createChooser(intent, "Share Report Photo"))
     } catch (_: Exception) {
-        Toast.makeText(context, "Unable to export report image.", Toast.LENGTH_SHORT).show()
+        throw IllegalStateException("Unable to export report image")
     }
 }
 
@@ -577,7 +576,7 @@ fun sharePdfStatement(
             textSize = 11f
         }
         val sectionPaint = Paint().apply {
-            color = Color.parseColor("#4F46E5")
+            color = Color.parseColor("#000000")
             textSize = 12f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -646,7 +645,7 @@ fun sharePdfStatement(
         }
         context.startActivity(Intent.createChooser(intent, "Share PDF statement"))
     } catch (_: Exception) {
-        Toast.makeText(context, "Unable to generate PDF.", Toast.LENGTH_SHORT).show()
+        throw IllegalStateException("Unable to generate PDF")
     }
 }
 
@@ -666,7 +665,7 @@ fun sendPaymentReminder(context: Context, phone: String, message: String) {
             val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message)
             context.startActivity(Intent.createChooser(share, "Send reminder"))
         } catch (_: Exception) {
-            Toast.makeText(context, "No messaging app found.", Toast.LENGTH_SHORT).show()
+            // No messaging app installed
         }
     }
 }
@@ -676,6 +675,6 @@ fun dialPhoneSafe(context: Context, phone: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No phone dialer available.", Toast.LENGTH_SHORT).show()
+        // No dialer installed
     }
 }

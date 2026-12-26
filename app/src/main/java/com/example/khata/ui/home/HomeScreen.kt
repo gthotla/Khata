@@ -196,26 +196,23 @@ fun HomeScreen(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 HeroPill(
                     label = "Expense",
                     iconRes = R.drawable.ic_k_plus,
                     primary = true,
                     onClick = { onOpenEntry(EntryType.EXPENSE) },
-                    modifier = Modifier.weight(1f),
                 )
                 HeroPill(
                     label = "You gave",
                     iconRes = R.drawable.ic_k_up,
                     onClick = { onOpenEntry(EntryType.GAVE) },
-                    modifier = Modifier.weight(1f),
                 )
                 HeroPill(
                     label = "You got",
                     iconRes = R.drawable.ic_k_down,
                     onClick = { onOpenEntry(EntryType.GOT) },
-                    modifier = Modifier.weight(1f),
                 )
             }
         },

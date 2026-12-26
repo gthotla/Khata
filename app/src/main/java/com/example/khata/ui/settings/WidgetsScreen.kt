@@ -51,7 +51,7 @@ fun WidgetsScreen(
         sheetGap = 20.dp,
         hero = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RoundIconButton(iconRes = R.drawable.ic_k_back, contentDescription = "Back", onClick = onBack, onHero = true)
+                RoundIconButton(iconRes = R.drawable.ic_k_left, contentDescription = "Back", onClick = onBack, onHero = true)
                 Text("Widgets", style = KhataType.bar20, color = c.onHero)
             }
             Text("Keep your balances and top debts on your home screen.", style = KhataType.body16, color = c.onHeroMuted)

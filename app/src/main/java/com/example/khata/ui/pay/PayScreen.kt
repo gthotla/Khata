@@ -223,7 +223,7 @@ fun PayScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RoundIconButton(
-                    iconRes = R.drawable.ic_k_back,
+                    iconRes = R.drawable.ic_k_left,
                     contentDescription = "Back",
                     onClick = onBack,
                     onHero = true,
