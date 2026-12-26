@@ -10,11 +10,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,11 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -42,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,7 +56,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -69,9 +72,11 @@ import com.example.khata.data.EntryDao
 import com.example.khata.domain.dialPhoneSafe
 import com.example.khata.domain.formatPaise
 import com.example.khata.domain.sendPaymentReminder
+import com.example.khata.ui.components.EmptyStateCard
 import com.example.khata.ui.components.InitialAvatar
 import com.example.khata.ui.components.KineticCard
 import com.example.khata.ui.components.ManualContactDialog
+import com.example.khata.ui.components.SegmentedTabBar
 import com.example.khata.ui.components.SoftSearchField
 import com.example.khata.ui.components.StatusPill
 import com.example.khata.ui.pay.PaySheet
@@ -124,9 +129,8 @@ class ContactsViewModel @Inject constructor(
 }
 
 /**
- * M1 Contacts hub (stitch contacts_balances_hub): back bar + manual add,
- * pill search, counted filters (All/Owes You/You Owe/Settled), Net Peer Balances card,
- * rows with Remind/Settle via UPI/Call, sync footer.
+ * Refined Contacts hub: single-line search bar, sleek filter chips, unified Net Balances card
+ * with vertical hairline divider, fixed pluralization, crisp contact ledger cards.
  */
 @Composable
 fun ContactsScreen(
@@ -193,194 +197,261 @@ fun ContactsScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(top = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Text("Contacts & Balances", style = MaterialTheme.typography.titleLarge)
-            }
-            IconButton(onClick = { addManualOpen = true }) {
-                Icon(Icons.Filled.PersonAdd, contentDescription = "Add contact manually")
-            }
-        }
-        SoftSearchField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = "Search name or phone number (+91...)"
-        )
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val chipColors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                selectedLabelColor = Color.White,
-            )
-            FilterChip(filter == 0, { filter = 0 }, { Text("All ${all.size}") }, shape = CircleShape, colors = chipColors)
-            FilterChip(filter == 1, { filter = 1 }, { Text("Owes You $owesMe") }, shape = CircleShape, colors = chipColors)
-            FilterChip(filter == 2, { filter = 2 }, { Text("You Owe $iOwe") }, shape = CircleShape, colors = chipColors)
-            FilterChip(filter == 3, { filter = 3 }, { Text("Settled $settledCount") }, shape = CircleShape, colors = chipColors)
-        }
-        KineticCard(cornerRadius = 22.dp, elevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize()) {
+        // Minimal Top Header
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column {
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
-                        Text("Net Peer Balances", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Contacts",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                    StatusPill(
-                        text = (if (netTotal >= 0) "+" else "") + formatPaise(netTotal) + " Net",
-                        containerColor = if (netTotal >= 0) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.errorContainer,
-                        contentColor = if (netTotal >= 0) MaterialTheme.colorScheme.secondary
-                        else MaterialTheme.colorScheme.error,
-                    )
+                    IconButton(onClick = { addManualOpen = true }) {
+                        Icon(Icons.Filled.PersonAdd, contentDescription = "Add contact manually")
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(
-                        Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), thickness = 0.75.dp)
+            }
+        }
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Spacer(Modifier.height(0.dp))
+
+            SoftSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "Search name or phone"
+            )
+
+            SegmentedTabBar(
+                options = listOf(
+                    "All ${all.size}",
+                    "Owes $owesMe",
+                    "Owe $iOwe",
+                    "Settled $settledCount",
+                ),
+                selectedIndex = filter,
+                onSelect = { filter = it }
+            )
+
+            // Unified Net Balances Summary Card (no nested gray boxes)
+            KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("TO COLLECT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Net peer balance", style = MaterialTheme.typography.titleMedium)
+                        StatusPill(
+                            text = (if (netTotal >= 0) "+" else "") + formatPaise(netTotal),
+                            containerColor = if (netTotal >= 0) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.errorContainer,
+                            contentColor = if (netTotal >= 0) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), thickness = 0.75.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                "To collect",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Text(
                                 "+${formatPaise(toCollect)}",
                                 color = MaterialTheme.colorScheme.secondary,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.headlineSmall,
                             )
-                            Text("$owesMe pending friends", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "$owesMe ${if (owesMe == 1) "friend" else "friends"} pending",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    }
-                    Surface(
-                        Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("TO PAY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        VerticalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            thickness = 0.75.dp,
+                            modifier = Modifier.fillMaxHeight()
+                        )
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .padding(start = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                "To pay",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Text(
                                 formatPaise(toPay),
                                 color = MaterialTheme.colorScheme.tertiary,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.headlineSmall,
                             )
-                            Text("$iOwe pending friends", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "$iOwe ${if (iOwe == 1) "friend" else "friends"} pending",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
-        }
-        if (all.isEmpty()) {
-            KineticCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("No contacts yet", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Allow contacts access so you can pick people — nothing leaves the phone.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { requestOrSync() }, shape = CircleShape) {
-                            Text("Allow contacts")
-                        }
-                        OutlinedButton(onClick = { addManualOpen = true }, shape = CircleShape) {
-                            Text("Add manually")
-                        }
-                    }
-                }
-            }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-            items(rows, key = { it.phoneNorm }) { c ->
-                val net = nets[c.phoneNorm] ?: 0L
-                KineticCard(onClick = { onOpenLedger(c.phoneNorm) }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            InitialAvatar(c.name, photoUri = c.photoUri)
-                            Column(Modifier.weight(1f)) {
-                                Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(c.phoneDisplay, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            if (all.isEmpty()) {
+                EmptyStateCard(
+                    icon = Icons.Outlined.Group,
+                    title = "No contacts yet",
+                    subtitle = "Sync phone contacts or add someone manually. Everything stays offline on your device.",
+                    action = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { requestOrSync() }, shape = CircleShape) {
+                                Text("Sync contacts")
                             }
-                            StatusPill(
-                                text = when {
-                                    net > 0 -> "Owes you ${formatPaise(net)}"
-                                    net < 0 -> "You owe ${formatPaise(-net)}"
-                                    else -> "Settled (₹0)"
-                                },
-                                containerColor = when {
-                                    net > 0 -> MaterialTheme.colorScheme.secondaryContainer
-                                    net < 0 -> MaterialTheme.colorScheme.errorContainer
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                },
-                                contentColor = when {
-                                    net > 0 -> MaterialTheme.colorScheme.secondary
-                                    net < 0 -> MaterialTheme.colorScheme.error
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
+                            OutlinedButton(onClick = { addManualOpen = true }, shape = CircleShape) {
+                                Text("Add manually")
+                            }
                         }
-                        if (net != 0L) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
+                )
+            } else if (rows.isEmpty()) {
+                EmptyStateCard(
+                    icon = Icons.Outlined.Group,
+                    title = "No matches",
+                    subtitle = "Try clearing your search or switching balance filters."
+                )
+            }
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                items(rows, key = { it.phoneNorm }) { c ->
+                    val net = nets[c.phoneNorm] ?: 0L
+                    KineticCard(
+                        onClick = { onOpenLedger(c.phoneNorm) },
+                        cornerRadius = 16.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    onClick = { dialPhoneSafe(ctx, c.phoneDisplay) },
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Call,
-                                        contentDescription = "Call ${c.name}",
-                                        modifier = Modifier.padding(8.dp).size(18.dp)
+                                InitialAvatar(c.name, photoUri = c.photoUri, size = 40.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        c.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        c.phoneDisplay,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                OutlinedButton(
-                                    onClick = {
-                                        val body = if (net > 0) {
-                                            "Hi ${c.name}, a friendly reminder: ${formatPaise(net)} is pending from our shared expenses."
-                                        } else {
-                                            "Hi ${c.name}, I'll settle ${formatPaise(-net)} with you soon."
-                                        }
-                                        sendPaymentReminder(ctx, c.phoneDisplay, body)
+                                StatusPill(
+                                    text = when {
+                                        net > 0 -> "Owes ${formatPaise(net)}"
+                                        net < 0 -> "You owe ${formatPaise(-net)}"
+                                        else -> "Settled"
                                     },
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                    containerColor = when {
+                                        net > 0 -> MaterialTheme.colorScheme.secondaryContainer
+                                        net < 0 -> MaterialTheme.colorScheme.errorContainer
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                                    contentColor = when {
+                                        net > 0 -> MaterialTheme.colorScheme.secondary
+                                        net < 0 -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            if (net != 0L) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                    thickness = 0.75.dp
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Remind")
-                                }
-                                if (net < 0) {
-                                    Button(
-                                        onClick = { payTarget = c to -net },
+                                    Surface(
+                                        onClick = { dialPhoneSafe(ctx, c.phoneDisplay) },
                                         shape = CircleShape,
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
                                     ) {
-                                        Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            Icons.Filled.Call,
+                                            contentDescription = "Call ${c.name}",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(8.dp).size(16.dp)
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val body = if (net > 0) {
+                                                "Hi ${c.name}, a friendly reminder: ${formatPaise(net)} is pending from our shared expenses."
+                                            } else {
+                                                "Hi ${c.name}, I'll settle ${formatPaise(-net)} with you soon."
+                                            }
+                                            sendPaymentReminder(ctx, c.phoneDisplay, body)
+                                        },
+                                        shape = CircleShape,
+                                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(13.dp))
                                         Spacer(Modifier.width(5.dp))
-                                        Text("Settle via UPI")
+                                        Text("Remind", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                    if (net < 0) {
+                                        Button(
+                                            onClick = { payTarget = c to -net },
+                                            shape = CircleShape,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.height(34.dp)
+                                        ) {
+                                            Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("Pay UPI", style = MaterialTheme.typography.labelLarge)
+                                        }
                                     }
                                 }
                             }
@@ -388,14 +459,20 @@ fun ContactsScreen(
                     }
                 }
             }
-        }
-        TextButton(
-            onClick = { requestOrSync() },
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-        ) {
-            Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Synced with Android Contacts (${all.size}) • Tap to refresh")
+
+            TextButton(
+                onClick = { requestOrSync() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            ) {
+                Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Sync phone contacts (${all.size})",
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
         }
     }
 

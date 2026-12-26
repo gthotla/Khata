@@ -71,40 +71,65 @@ private val Dark = darkColorScheme(
 private val KhataTypography = Typography(
     displaySmall = TextStyle(
         fontSize = 32.sp,
-        lineHeight = 40.sp,
+        lineHeight = 38.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-0.75).sp,
         fontFeatureSettings = "tnum",
     ),
     headlineSmall = TextStyle(
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 21.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.3).sp,
         fontFeatureSettings = "tnum",
     ),
     titleLarge = TextStyle(
         fontSize = 18.sp,
         lineHeight = 24.sp,
         fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.2).sp,
         fontFeatureSettings = "tnum",
     ),
     titleMedium = TextStyle(
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.1).sp,
+        fontFeatureSettings = "tnum",
+    ),
+    bodyLarge = TextStyle(
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+    bodySmall = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Normal,
         fontFeatureSettings = "tnum",
     ),
     labelLarge = TextStyle(
         fontSize = 13.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.1.sp,
+    ),
+    labelMedium = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.35.sp,
     ),
 )
 
@@ -112,7 +137,7 @@ private val KhataShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
 

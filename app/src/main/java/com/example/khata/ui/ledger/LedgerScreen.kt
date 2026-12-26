@@ -6,30 +6,37 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,11 +74,12 @@ import com.example.khata.domain.formatPaise
 import com.example.khata.domain.sendPaymentReminder
 import com.example.khata.domain.sharePdfStatement
 import com.example.khata.ui.add.AddEntrySheet
+import com.example.khata.ui.components.EmptyStateCard
 import com.example.khata.ui.components.InitialAvatar
 import com.example.khata.ui.components.KineticCard
+import com.example.khata.ui.components.SectionEyebrow
 import com.example.khata.ui.components.StatusPill
 import com.example.khata.ui.pay.PaySheet
-import com.example.khata.ui.theme.Kinetic
 import com.example.khata.widget.refreshKhataWidgets
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -147,11 +157,47 @@ class LedgerViewModel @Inject constructor(
     }
 }
 
+@Composable
+private fun LedgerQuickAction(
+    icon: ImageVector,
+    label: String,
+    tint: androidx.compose.ui.graphics.Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /**
- * M3 ledger (stitch rahul_sharma_ledger_history): back top bar + avatar + menu,
- * net hero, Reminder/Settle/Export trio with circular icon badges,
- * month-grouped directional timeline with running balance and tap-to-edit entries,
- * sticky twin You Gave / You Got pill bar.
+ * Refined Contact Ledger screen: clean header with hairline divider, calm hero balance card,
+ * single-row quick action strip (Remind | Settle | Export), color-consistent timeline
+ * (You Gave = rose/debit, You Got = emerald/credit), clean sticky action bar with vector arrows.
  */
 @Composable
 fun LedgerScreen(
@@ -201,7 +247,7 @@ fun LedgerScreen(
     val displayPhone = contact?.phoneDisplay ?: rows.firstOrNull()?.contactPhoneSnap ?: phone
     val groups = remember(rows) {
         rows.sortedByDescending { it.timestamp }
-            .groupBy { monthFmt.format(Date(it.timestamp)).uppercase() }
+            .groupBy { monthFmt.format(Date(it.timestamp)) }
             .entries.toList()
     }
 
@@ -262,53 +308,67 @@ fun LedgerScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Header matching Stitch
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
-            InitialAvatar(name, photoUri = contact?.photoUri, size = 46.dp)
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(displayPhone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = { dialPhoneSafe(ctx, displayPhone) }) {
-                Icon(Icons.Filled.Call, contentDescription = "Call $name")
-            }
-            Box {
-                Surface(
-                    onClick = { menu = true },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant
+        // Minimal Top Header
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Ledger options", modifier = Modifier.padding(8.dp).size(18.dp))
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem({ Text("Send reminder") }, { menu = false; sendReminder() })
-                    DropdownMenuItem({ Text("Export PDF") }, { menu = false; exportPdf() })
-                    DropdownMenuItem({ Text("Share text summary") }, { menu = false; shareTextStatement() })
-                    if (contact != null) {
-                        DropdownMenuItem({ Text("Edit contact") }, { menu = false; editingName = true })
-                        DropdownMenuItem({ Text("Delete contact") }, { menu = false; confirmDeleteContact = true })
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    InitialAvatar(name, photoUri = contact?.photoUri, size = 40.dp)
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            displayPhone,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { dialPhoneSafe(ctx, displayPhone) }) {
+                        Icon(Icons.Filled.Call, contentDescription = "Call $name", modifier = Modifier.size(20.dp))
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Ledger options", modifier = Modifier.size(20.dp))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem({ Text("Send reminder") }, { menu = false; sendReminder() })
+                            DropdownMenuItem({ Text("Export PDF") }, { menu = false; exportPdf() })
+                            DropdownMenuItem({ Text("Share text summary") }, { menu = false; shareTextStatement() })
+                            if (contact != null) {
+                                DropdownMenuItem({ Text("Edit contact") }, { menu = false; editingName = true })
+                                DropdownMenuItem({ Text("Delete contact") }, { menu = false; confirmDeleteContact = true })
+                            }
+                        }
                     }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), thickness = 0.75.dp)
             }
         }
 
         LazyColumn(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
         ) {
+            // Calm Net Balance Hero Card
             item {
                 val cardBg = when {
                     net > 0 -> MaterialTheme.colorScheme.secondaryContainer
                     net < 0 -> MaterialTheme.colorScheme.errorContainer
-                    else -> MaterialTheme.colorScheme.surfaceVariant
+                    else -> MaterialTheme.colorScheme.surface
                 }
                 val accent = when {
                     net > 0 -> MaterialTheme.colorScheme.secondary
@@ -316,34 +376,39 @@ fun LedgerScreen(
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 KineticCard(
-                    cornerRadius = 24.dp,
+                    cornerRadius = 20.dp,
                     containerColor = cardBg,
-                    borderColor = accent.copy(alpha = 0.25f),
-                    elevation = 2.dp,
+                    borderColor = if (net == 0L) MaterialTheme.colorScheme.outlineVariant else accent.copy(alpha = 0.22f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(20.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("NET BALANCE", style = MaterialTheme.typography.labelSmall, color = accent)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 when {
-                                    net > 0 -> "$name owes you ${formatPaise(net)}"
-                                    net < 0 -> "You owe ${formatPaise(-net)}"
-                                    else -> "Settled up"
+                                    net > 0 -> "$name owes you"
+                                    net < 0 -> "You owe $name"
+                                    else -> "All settled up"
                                 },
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = accent
+                                style = MaterialTheme.typography.labelLarge,
+                                color = accent.copy(alpha = 0.9f)
+                            )
+                            Text(
+                                if (net == 0L) "₹0" else formatPaise(abs(net)),
+                                style = MaterialTheme.typography.displaySmall,
+                                color = if (net == 0L) MaterialTheme.colorScheme.onSurface else accent
                             )
                         }
                         Box(
                             Modifier
-                                .size(42.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface),
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -356,148 +421,159 @@ fun LedgerScreen(
                     }
                 }
             }
+
             if (net < 0) {
                 item {
                     Button(
                         onClick = { showPay = true },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(vertical = 14.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(vertical = 13.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Pay ${formatPaise(-net)} via UPI", fontWeight = FontWeight.Bold) }
                 }
             }
+
+            // Single Grouped Quick Action Strip
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    KineticCard(onClick = { sendReminder() }, modifier = Modifier.weight(1f)) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
-                            }
-                            Text("Reminder", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    KineticCard(
-                        onClick = { if (net != 0L) confirmSettle = true },
-                        modifier = Modifier.weight(1f)
+                KineticCard(cornerRadius = 16.dp, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Filled.DoneAll,
-                                    contentDescription = null,
-                                    tint = if (net != 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Text("Settle All", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    KineticCard(onClick = { exportDialog = true }, modifier = Modifier.weight(1f)) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                            }
-                            Text("PDF / Export", style = MaterialTheme.typography.labelLarge)
-                        }
+                        LedgerQuickAction(
+                            icon = Icons.AutoMirrored.Filled.Send,
+                            label = "Remind",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            onClick = { sendReminder() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            thickness = 0.75.dp,
+                            modifier = Modifier.fillMaxHeight().padding(vertical = 10.dp)
+                        )
+                        LedgerQuickAction(
+                            icon = Icons.Filled.DoneAll,
+                            label = "Settle",
+                            tint = MaterialTheme.colorScheme.primary,
+                            enabled = net != 0L,
+                            onClick = { confirmSettle = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            thickness = 0.75.dp,
+                            modifier = Modifier.fillMaxHeight().padding(vertical = 10.dp)
+                        )
+                        LedgerQuickAction(
+                            icon = Icons.Filled.FileUpload,
+                            label = "Export",
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { exportDialog = true },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
+
             if (rows.isEmpty()) {
                 item {
-                    Text(
-                        "No transactions with $name yet — tap You Gave or You Got below.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 16.dp)
+                    EmptyStateCard(
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        title = "No entries yet",
+                        subtitle = "Record your first entry with $name using You Gave or You Got below."
                     )
                 }
             }
+
+            // Consistent Color Polarity Timeline (Gave = debit/rose, Got = credit/emerald)
             groups.forEach { (month, list) ->
                 item {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        StatusPill(
-                            text = month,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+                        SectionEyebrow(month)
                     }
                 }
                 items(list, key = { it.id }) { e ->
                     val isGave = e.type == EntryType.GAVE
-                    val bg = when (e.type) {
-                        EntryType.GAVE -> MaterialTheme.colorScheme.secondaryContainer
-                        EntryType.GOT -> MaterialTheme.colorScheme.primaryContainer
-                        EntryType.EXPENSE -> MaterialTheme.colorScheme.surface
-                    }
                     val accent = when (e.type) {
-                        EntryType.GAVE -> MaterialTheme.colorScheme.secondary
-                        EntryType.GOT -> MaterialTheme.colorScheme.primary
+                        EntryType.GAVE -> MaterialTheme.colorScheme.tertiary
+                        EntryType.GOT -> MaterialTheme.colorScheme.secondary
                         EntryType.EXPENSE -> MaterialTheme.colorScheme.onSurface
+                    }
+                    val tintBg = when (e.type) {
+                        EntryType.GAVE -> MaterialTheme.colorScheme.tertiaryContainer
+                        EntryType.GOT -> MaterialTheme.colorScheme.secondaryContainer
+                        EntryType.EXPENSE -> MaterialTheme.colorScheme.surfaceVariant
                     }
                     val bal = running[e.id] ?: 0L
                     KineticCard(
                         onClick = { editEntry = e },
-                        cornerRadius = 20.dp,
-                        containerColor = bg,
-                        borderColor = accent.copy(alpha = 0.22f),
+                        cornerRadius = 16.dp,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                start = if (isGave) 28.dp else 0.dp,
-                                end = if (e.type == EntryType.GOT) 28.dp else 0.dp
+                                start = if (isGave) 24.dp else 0.dp,
+                                end = if (e.type == EntryType.GOT) 24.dp else 0.dp
                             )
                     ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(
-                                    when (e.type) {
-                                        EntryType.GAVE -> "↑ YOU GAVE"
-                                        EntryType.GOT -> "↓ ${name.uppercase()} PAID"
-                                        EntryType.EXPENSE -> "EXPENSE"
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StatusPill(
+                                    text = when (e.type) {
+                                        EntryType.GAVE -> "You gave"
+                                        EntryType.GOT -> "$name paid"
+                                        EntryType.EXPENSE -> "Expense"
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = accent
+                                    containerColor = tintBg,
+                                    contentColor = accent
                                 )
                                 Text(
-                                    formatPaise(e.amountPaise),
+                                    (if (e.type == EntryType.GOT) "+" else "−") + formatPaise(e.amountPaise),
                                     style = MaterialTheme.typography.titleLarge,
                                     color = accent
                                 )
                             }
                             if (e.note.isNotBlank()) {
-                                Text(e.note, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    e.note,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                                modifier = Modifier.fillMaxWidth()
+                            Text(
+                                "${e.accountName} • ${e.category} • ${timeFmt.format(Date(e.timestamp))}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                thickness = 0.75.dp
+                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Text(
+                                    "Balance after",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Row(
-                                    Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Running Balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         when {
                                             bal > 0 -> "Owes ${formatPaise(bal)}"
@@ -505,29 +581,21 @@ fun LedgerScreen(
                                             else -> "Settled"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = when {
+                                            bal > 0 -> MaterialTheme.colorScheme.secondary
+                                            bal < 0 -> MaterialTheme.colorScheme.tertiary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
                                     )
+                                    if (e.isSplit) {
+                                        StatusPill(
+                                            text = "Split",
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                            }
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "${e.accountName} • ${e.category} • ${timeFmt.format(Date(e.timestamp))}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                StatusPill(
-                                    text = when {
-                                        e.isSplit -> "Split"
-                                        e.type == EntryType.GOT -> "Settled"
-                                        else -> "Open"
-                                    },
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    contentColor = accent
-                                )
                             }
                         }
                     }
@@ -535,33 +603,47 @@ fun LedgerScreen(
             }
         }
 
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = { addType = EntryType.GAVE },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Kinetic.DebitBorder),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.tertiary
-                    ),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    modifier = Modifier.weight(1f)
-                ) { Text("↑ YOU GAVE ₹", fontWeight = FontWeight.Bold) }
-                Button(
-                    onClick = { addType = EntryType.GOT },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Kinetic.CreditBorder),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.secondary
-                    ),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    modifier = Modifier.weight(1f)
-                ) { Text("↓ YOU GOT ₹", fontWeight = FontWeight.Bold) }
+        // Clean Sticky Bottom Action Bar
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f), thickness = 0.75.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { addType = EntryType.GAVE },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.tertiary
+                        ),
+                        contentPadding = PaddingValues(vertical = 13.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Filled.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("You Gave", fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = { addType = EntryType.GOT },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.secondary
+                        ),
+                        contentPadding = PaddingValues(vertical = 13.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Filled.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("You Got", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }
@@ -594,7 +676,13 @@ fun LedgerScreen(
             onDismissRequest = { editingName = false },
             title = { Text("Edit contact") },
             text = {
-                OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Name") }, singleLine = true)
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    label = { Text("Name") },
+                    shape = RoundedCornerShape(14.dp),
+                    singleLine = true
+                )
             },
             confirmButton = {
                 TextButton(onClick = { vm.rename(draft); editingName = false }) { Text("Save") }

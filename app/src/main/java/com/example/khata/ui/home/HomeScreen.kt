@@ -9,9 +9,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,22 +27,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Handshake
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,11 +71,15 @@ import com.example.khata.domain.sanitizeAmountInput
 import com.example.khata.domain.sendPaymentReminder
 import com.example.khata.ui.add.AddEntrySheet
 import com.example.khata.ui.components.AccountIcon
-import com.example.khata.ui.components.EntryRowCard
+import com.example.khata.ui.components.CleanProgressBar
+import com.example.khata.ui.components.EmptyStateCard
+import com.example.khata.ui.components.EntryRowItem
 import com.example.khata.ui.components.InitialAvatar
+import com.example.khata.ui.components.InsetDivider
 import com.example.khata.ui.components.KhataBrandMark
 import com.example.khata.ui.components.KineticCard
 import com.example.khata.ui.components.ManualContactDialog
+import com.example.khata.ui.components.SectionHeader
 import com.example.khata.ui.components.SegmentedTabBar
 import com.example.khata.ui.components.StatusPill
 import com.example.khata.ui.pay.PaySheet
@@ -83,13 +88,13 @@ import kotlin.math.abs
 private fun activeAgo(lastActive: Long): String {
     if (lastActive <= 0) return "New"
     val days = (System.currentTimeMillis() - lastActive) / 86_400_000L
-    return if (days < 1) "Active today" else "Active ${days}d ago"
+    return if (days < 1) "Today" else "${days}d ago"
 }
 
 /**
- * M4 Home (stitch ledgerflow_home): brand header, spend hero + delta,
- * Peer Ledger Balance tiles, Accounts & Cash balances, Active Debts carousel,
- * segmented Recent Activity tabs.
+ * Refined Home screen: minimal brand header with Contacts shortcut, calm spend hero card,
+ * unified Balances card, clean Accounts strip, compact Active Debts carousel,
+ * and grouped Recent Activity card with FAB bottom clearance.
  */
 @Composable
 fun HomeScreen(
@@ -146,6 +151,7 @@ fun HomeScreen(
         if (budget <= 0) 0f else (month.toFloat() / budget).coerceIn(0f, 1f)
     }
     val overBudget = budget > 0 && month > budget
+    val netPeer = gave - got
     val shown = remember(recent, tab) {
         recent.filter {
             when (tab) {
@@ -158,10 +164,10 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Brand Header
+        // Minimal Header
         item {
             Row(
                 Modifier.fillMaxWidth(),
@@ -172,45 +178,53 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    KhataBrandMark(size = 36.dp)
-                    Column {
-                        Text("Khata", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "HOME",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    KhataBrandMark(size = 32.dp)
+                    Text(
+                        "Khata",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
                 }
                 Surface(
+                    onClick = onOpenContacts,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                    onClick = onOpenContacts
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
                 ) {
-                    Box(Modifier.padding(9.dp), contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
-                            Icons.Filled.NotificationsNone,
-                            contentDescription = "Pending balances",
-                            modifier = Modifier.size(20.dp)
+                            Icons.Outlined.Group,
+                            contentDescription = "Contacts",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            "Contacts",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
             }
         }
 
-        // Spend Hero Card
+        // Clean Monthly Spend Hero Card
         item {
-            KineticCard(cornerRadius = 24.dp, elevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            KineticCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "MONTHLY SPEND",
-                            style = MaterialTheme.typography.labelSmall,
+                            "Monthly spend",
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         pct?.let {
@@ -227,34 +241,32 @@ fun HomeScreen(
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             formatPaise(month),
-                            fontSize = 34.sp,
                             style = MaterialTheme.typography.displaySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            "/ ${formatPaise(budget)}",
-                            style = MaterialTheme.typography.titleMedium,
+                            "of ${formatPaise(budget)}",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 5.dp)
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { used },
+                    CleanProgressBar(
+                        progress = used,
                         color = if (overBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        strokeCap = StrokeCap.Round,
-                        modifier = Modifier.fillMaxWidth().height(9.dp)
+                        height = 6.dp
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         val rawPct = if (budget > 0) ((month * 100) / budget).toInt() else 0
                         Text(
-                            "$rawPct% of monthly limit",
+                            "$rawPct% used",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (overBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             if (overBudget) "Over by ${formatPaise(month - budget)}"
-                            else "${formatPaise(budget - month)} left",
+                            else "${formatPaise(budget - month)} remaining",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (overBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -263,155 +275,161 @@ fun HomeScreen(
             }
         }
 
-        // Peer Ledger Balance Tiles
+        // Unified Peer Balances Card
         item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Peer Ledger Balance", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onOpenContacts) {
-                    Icon(Icons.Filled.Handshake, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Settle up")
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                KineticCard(onClick = onOpenContacts, cornerRadius = 20.dp, modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(
+                    title = "Peer balances",
+                    badge = if (gave > 0 || got > 0) {
+                        "Net " + (if (netPeer >= 0) "+" else "") + formatPaise(netPeer)
+                    } else null,
+                    actionLabel = "Settle up",
+                    onAction = onOpenContacts,
+                )
+                KineticCard(onClick = onOpenContacts, cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                "YOU WILL GET",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Box(
-                                Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Filled.ArrowDownward,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(16.dp)
+                                Box(
+                                    Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ArrowDownward,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                                Text(
+                                    "You'll get",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        }
-                        Text(
-                            formatPaise(gave),
-                            color = MaterialTheme.colorScheme.secondary,
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Text(
-                            "from $gaveCount ${if (gaveCount == 1) "contact" else "contacts"}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                KineticCard(onClick = onOpenContacts, cornerRadius = 20.dp, modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
                             Text(
-                                "YOU OWE",
-                                style = MaterialTheme.typography.labelSmall,
+                                formatPaise(gave),
+                                color = MaterialTheme.colorScheme.secondary,
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                            Text(
+                                "$gaveCount ${if (gaveCount == 1) "person" else "people"}",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Box(
-                                Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.errorContainer),
-                                contentAlignment = Alignment.Center
+                        }
+                        VerticalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+                            thickness = 0.75.dp,
+                            modifier = Modifier.fillMaxHeight().padding(vertical = 2.dp)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Filled.ArrowUpward,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp)
+                                Box(
+                                    Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.errorContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ArrowUpward,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                                Text(
+                                    "You owe",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Text(
+                                formatPaise(got),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                            Text(
+                                "$gotCount ${if (gotCount == 1) "person" else "people"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text(
-                            formatPaise(got),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Text(
-                            "to $gotCount ${if (gotCount == 1) "contact" else "contacts"}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
         }
 
-        // Accounts & Cash Tracking Strip
+        // Clean Accounts Strip
         if (accounts.isNotEmpty()) {
             item {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Accounts & Cash", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "Tap to edit",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(accounts, key = { it.entity.id }) { acc ->
-                        KineticCard(
-                            onClick = { editingAccount = acc },
-                            cornerRadius = 18.dp,
-                            modifier = Modifier.width(176.dp)
-                        ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AccountIcon(
-                                        accountName = acc.entity.name,
-                                        accountType = acc.entity.type,
-                                        size = 32.dp
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(title = "Accounts")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(accounts, key = { it.entity.id }) { acc ->
+                            KineticCard(
+                                onClick = { editingAccount = acc },
+                                cornerRadius = 16.dp,
+                                modifier = Modifier.width(156.dp)
+                            ) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AccountIcon(
+                                            accountName = acc.entity.name,
+                                            accountType = acc.entity.type,
+                                            size = 26.dp
+                                        )
+                                        Text(
+                                            acc.entity.name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        formatPaise(acc.balancePaise),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = if (acc.balancePaise < 0) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        acc.entity.name,
-                                        style = MaterialTheme.typography.titleMedium,
+                                        if (acc.entity.type.equals("CASH", true)) "Cash wallet" else "Bank account",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    formatPaise(acc.balancePaise),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = if (acc.balancePaise < 0) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    "Out ${formatPaise(acc.outflowPaise)} • In ${formatPaise(acc.inflowPaise)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }
@@ -421,11 +439,11 @@ fun HomeScreen(
 
         if (!hasContacts && recent.isEmpty()) {
             item {
-                KineticCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+                KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Track money by person, not spreadsheet", style = MaterialTheme.typography.titleMedium)
+                        Text("Track money by person", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Allow contacts access to pick friends quickly, or add someone manually. Nothing leaves your phone.",
+                            "Allow contacts access to pick friends quickly, or add someone manually. Everything stays on your phone.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -447,96 +465,89 @@ fun HomeScreen(
         // Active Debts Carousel
         if (debts.isNotEmpty()) {
             item {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Active Debts", style = MaterialTheme.typography.titleLarge)
-                        StatusPill(
-                            text = "${debts.size} open",
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    TextButton(onClick = onOpenContacts) { Text("All balances") }
-                }
-                Spacer(Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(debts.take(6), key = { it.phone }) { d ->
-                        val owesYou = d.net > 0
-                        KineticCard(
-                            onClick = { onOpenLedger(d.phone) },
-                            cornerRadius = 20.dp,
-                            modifier = Modifier.width(236.dp)
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    InitialAvatar(d.name, photoUri = d.photoUri)
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            d.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            activeAgo(d.lastActive),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    Column {
-                                        Text(
-                                            if (owesYou) "OWES YOU" else "YOU OWE",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (owesYou) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
-                                        )
-                                        Text(
-                                            formatPaise(abs(d.net)),
-                                            style = MaterialTheme.typography.headlineSmall,
-                                            color = if (owesYou) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                    if (owesYou) {
-                                        Surface(
-                                            onClick = {
-                                                sendPaymentReminder(
-                                                    ctx,
-                                                    d.phone,
-                                                    "Hi ${d.name}, a friendly reminder: ${formatPaise(d.net)} is pending on our ledger."
-                                                )
-                                            },
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.secondary
-                                        ) {
-                                            Row(
-                                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(14.dp))
-                                                Text("Remind", style = MaterialTheme.typography.labelLarge)
-                                            }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(
+                        title = "Active debts",
+                        badge = "${debts.size} open",
+                        actionLabel = "All",
+                        onAction = onOpenContacts,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(debts.take(6), key = { it.phone }) { d ->
+                            val owesYou = d.net > 0
+                            KineticCard(
+                                onClick = { onOpenLedger(d.phone) },
+                                cornerRadius = 18.dp,
+                                modifier = Modifier.width(216.dp)
+                            ) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        InitialAvatar(d.name, photoUri = d.photoUri, size = 38.dp)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                d.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                activeAgo(d.lastActive),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                    } else {
-                                        Button(
-                                            onClick = { payTarget = d },
-                                            shape = CircleShape,
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("Pay", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        Column {
+                                            Text(
+                                                if (owesYou) "Owes you" else "You owe",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                formatPaise(abs(d.net)),
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = if (owesYou) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                        if (owesYou) {
+                                            Surface(
+                                                onClick = {
+                                                    sendPaymentReminder(
+                                                        ctx,
+                                                        d.phone,
+                                                        "Hi ${d.name}, a friendly reminder: ${formatPaise(d.net)} is pending on our ledger."
+                                                    )
+                                                },
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.secondary
+                                            ) {
+                                                Row(
+                                                    Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(13.dp))
+                                                    Text("Remind", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                        } else {
+                                            Button(
+                                                onClick = { payTarget = d },
+                                                shape = CircleShape,
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(30.dp)
+                                            ) {
+                                                Text("Pay", style = MaterialTheme.typography.labelMedium)
+                                            }
                                         }
                                     }
                                 }
@@ -547,40 +558,40 @@ fun HomeScreen(
             }
         }
 
-        // Recent Activity with Segmented Pill Switcher
+        // Grouped Recent Activity
         item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Recent Activity", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onOpenHistory) { Text("View all") }
-            }
-            Spacer(Modifier.height(6.dp))
-            SegmentedTabBar(
-                options = listOf("All", "Expenses", "Peer Ledger"),
-                selectedIndex = tab,
-                onSelect = { tab = it }
-            )
-        }
-        if (shown.isEmpty()) {
-            item {
-                Text(
-                    "No entries yet — tap + to add an expense or split.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(
+                    title = "Recent activity",
+                    actionLabel = "View all",
+                    onAction = onOpenHistory,
                 )
-            }
-        }
-        items(shown, key = { it.id }) { e ->
-            EntryRowCard(
-                entry = e,
-                onClick = {
-                    if (e.contactPhoneNorm != null) onOpenLedger(e.contactPhoneNorm)
-                    else editEntry = e
+                SegmentedTabBar(
+                    options = listOf("All", "Expenses", "Peer"),
+                    selectedIndex = tab,
+                    onSelect = { tab = it }
+                )
+                if (shown.isEmpty()) {
+                    EmptyStateCard(
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        title = "No entries yet",
+                        subtitle = "Tap + to log an expense or record a peer split.",
+                    )
+                } else {
+                    KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                        shown.forEachIndexed { idx, e ->
+                            if (idx > 0) InsetDivider(startPadding = 66.dp)
+                            EntryRowItem(
+                                entry = e,
+                                onClick = {
+                                    if (e.contactPhoneNorm != null) onOpenLedger(e.contactPhoneNorm)
+                                    else editEntry = e
+                                }
+                            )
+                        }
+                    }
                 }
-            )
+            }
         }
     }
 
@@ -602,6 +613,7 @@ fun HomeScreen(
                         value = draftName,
                         onValueChange = { draftName = it },
                         label = { Text("Account name") },
+                        shape = RoundedCornerShape(14.dp),
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -609,6 +621,7 @@ fun HomeScreen(
                         onValueChange = { draftOpening = sanitizeAmountInput(it) },
                         label = { Text("Opening balance (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = RoundedCornerShape(14.dp),
                         singleLine = true
                     )
                 }
