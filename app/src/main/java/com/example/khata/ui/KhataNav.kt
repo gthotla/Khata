@@ -40,7 +40,16 @@ import com.example.khata.ui.ledger.LedgerScreen
 import com.example.khata.ui.pay.PayScreen
 import com.example.khata.ui.pay.UpiIdScreen
 import com.example.khata.ui.reports.ReportsScreen
+import com.example.khata.ui.settings.AboutScreen
+import com.example.khata.ui.settings.AccountEditScreen
+import com.example.khata.ui.settings.AccountsScreen
+import com.example.khata.ui.settings.BudgetScreen
+import com.example.khata.ui.settings.CategoriesScreen
+import com.example.khata.ui.settings.CategoryEditScreen
+import com.example.khata.ui.settings.MonthlyEntriesScreen
+import com.example.khata.ui.settings.MonthlyRuleEditScreen
 import com.example.khata.ui.settings.SettingsScreen
+import com.example.khata.ui.settings.WidgetsScreen
 import kotlinx.coroutines.delay
 
 private val KHATA_TABS = listOf(
@@ -111,9 +120,9 @@ fun KhataNav(
                     onOpenEntry = { type -> nav.navigate("entry?type=${type.name}") },
                     onEditEntry = { id -> nav.navigate("entry/$id") },
                     onOpenPay = { phone -> nav.navigate("pay/${Uri.encode(phone)}") },
-                    onOpenBudget = { navigateTab("settings") },
-                    onOpenAddAccount = { navigateTab("settings") },
-                    onOpenEditAccount = { navigateTab("settings") },
+                    onOpenBudget = { nav.navigate("settings/budget") },
+                    onOpenAddAccount = { nav.navigate("settings/accounts/edit?id=-1") },
+                    onOpenEditAccount = { id -> nav.navigate("settings/accounts/edit?id=$id") },
                     onOpenNewContact = { nav.navigate("contact/new?select=false") },
                     onShowSnack = { snackMessage = it },
                     bottomBar = bottomBar,
@@ -137,7 +146,86 @@ fun KhataNav(
             composable("settings") {
                 SettingsScreen(
                     onOpenContacts = { nav.navigate("settings/contacts?filter=all") },
+                    onOpenBudget = { nav.navigate("settings/budget") },
+                    onOpenAccounts = { nav.navigate("settings/accounts") },
+                    onOpenCategories = { nav.navigate("settings/categories") },
+                    onOpenMonthly = { nav.navigate("settings/monthly") },
+                    onOpenWidgets = { nav.navigate("settings/widgets") },
+                    onOpenAbout = { nav.navigate("settings/about") },
+                    onShowSnack = { snackMessage = it },
+                    bottomBar = bottomBar,
                 )
+            }
+            composable("settings/budget") {
+                BudgetScreen(
+                    onBack = { nav.popBackStack() },
+                    onSaved = { msg -> snackMessage = msg; nav.popBackStack() },
+                )
+            }
+            composable("settings/accounts") {
+                AccountsScreen(
+                    onBack = { nav.popBackStack() },
+                    onAddAccount = { nav.navigate("settings/accounts/edit?id=-1") },
+                    onEditAccount = { id -> nav.navigate("settings/accounts/edit?id=$id") },
+                )
+            }
+            composable(
+                "settings/accounts/edit?id={id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
+            ) { entry ->
+                val rawId = entry.arguments?.getLong("id") ?: -1L
+                AccountEditScreen(
+                    editId = rawId.takeIf { it > 0L },
+                    onBack = { nav.popBackStack() },
+                    onOpenMonthly = { nav.navigate("settings/monthly") },
+                    onSaved = { msg -> snackMessage = msg; nav.popBackStack() },
+                )
+            }
+            composable("settings/categories") {
+                CategoriesScreen(
+                    onBack = { nav.popBackStack() },
+                    onAddCategory = { nav.navigate("settings/categories/edit?name=") },
+                    onEditCategory = { name -> nav.navigate("settings/categories/edit?name=${Uri.encode(name)}") },
+                )
+            }
+            composable(
+                "settings/categories/edit?name={name}",
+                arguments = listOf(navArgument("name") { type = NavType.StringType; defaultValue = "" }),
+            ) { entry ->
+                val raw = entry.arguments?.getString("name").orEmpty()
+                CategoryEditScreen(
+                    editName = raw.takeIf { it.isNotBlank() }?.let { Uri.decode(it) },
+                    onBack = { nav.popBackStack() },
+                    onSaved = { msg -> snackMessage = msg; nav.popBackStack() },
+                )
+            }
+            composable("settings/monthly") {
+                MonthlyEntriesScreen(
+                    onBack = { nav.popBackStack() },
+                    onAddRule = { nav.navigate("settings/monthly/edit?id=-1") },
+                    onEditRule = { id -> nav.navigate("settings/monthly/edit?id=$id") },
+                    onShowSnack = { snackMessage = it },
+                )
+            }
+            composable(
+                "settings/monthly/edit?id={id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
+            ) { entry ->
+                val rawId = entry.arguments?.getLong("id") ?: -1L
+                MonthlyRuleEditScreen(
+                    editId = rawId.takeIf { it > 0L },
+                    onBack = { nav.popBackStack() },
+                    onSaved = { msg -> snackMessage = msg; nav.popBackStack() },
+                )
+            }
+            composable("settings/widgets") {
+                WidgetsScreen(
+                    onBack = { nav.popBackStack() },
+                    onShowSnack = { snackMessage = it },
+                )
+            }
+            composable("settings/about") {
+                AboutScreen(onBack = { nav.popBackStack() })
             }
             composable(
                 "settings/contacts?filter={filter}",
@@ -277,7 +365,6 @@ fun KhataNav(
                     },
                     onSaved = { norm, name ->
                         if (select) {
-                            // Pass back to EntryScreen behind contact/pick.
                             nav.popBackStack()
                             nav.previousBackStackEntry?.savedStateHandle?.set("pickedPhone", norm)
                             nav.popBackStack()

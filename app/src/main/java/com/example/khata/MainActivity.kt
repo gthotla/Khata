@@ -132,8 +132,22 @@ class MainActivity : FragmentActivity() {
 private fun LockGate(onUnlock: () -> Unit) {
     val activity = LocalContext.current as FragmentActivity
     var failed by remember { mutableStateOf(false) }
+    var noScreenLock by remember { mutableStateOf(false) }
 
     fun auth() {
+        val mgr = androidx.biometric.BiometricManager.from(activity)
+        val hasBio = mgr.canAuthenticate(BIOMETRIC_STRONG or BIOMETRIC_WEAK) ==
+            androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+        val hasCred = mgr.canAuthenticate(
+            BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        ) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+
+        if (!hasBio && !hasCred) {
+            noScreenLock = true
+            return
+        }
+        noScreenLock = false
+
         val prompt = BiometricPrompt(
             activity,
             ContextCompat.getMainExecutor(activity),
@@ -142,18 +156,27 @@ private fun LockGate(onUnlock: () -> Unit) {
                     onUnlock()
                 }
                 override fun onAuthenticationError(code: Int, errString: CharSequence) {
-                    failed = true
+                    if (code != BiometricPrompt.ERROR_USER_CANCELED &&
+                        code != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                    ) {
+                        failed = true
+                    }
                 }
             }
         )
-        prompt.authenticate(
-            BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock Khata")
-                .setSubtitle("Confirm it's you to open your ledger")
+        val infoBuilder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock Khata")
+            .setSubtitle("Confirm it's you to open your ledger")
+        if (hasBio) {
+            infoBuilder
                 .setAllowedAuthenticators(BIOMETRIC_STRONG or BIOMETRIC_WEAK)
                 .setNegativeButtonText("Cancel")
-                .build()
-        )
+        } else {
+            infoBuilder.setAllowedAuthenticators(
+                BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            )
+        }
+        prompt.authenticate(infoBuilder.build())
     }
 
     LaunchedEffect(Unit) { auth() }
@@ -170,17 +193,34 @@ private fun LockGate(onUnlock: () -> Unit) {
         Text("Khata is locked", style = KhataType.sheet24, color = Khata.colors.onHero)
         Spacer(Modifier.height(6.dp))
         Text(
-            if (failed) "That didn't match. Try again." else "Confirm it's you to open your ledger",
+            text = when {
+                noScreenLock -> "Set a screen lock on your phone to open Khata."
+                failed -> "That didn't match. Try again."
+                else -> "Confirm it's you to open your ledger"
+            },
             style = KhataType.body16,
             color = if (failed) Khata.colors.onHeroDebit else Khata.colors.onHeroMuted,
         )
         Spacer(Modifier.height(24.dp))
-        MainButton(
-            label = if (failed) "Try again" else "Unlock",
-            iconRes = R.drawable.ic_k_finger,
-            onHero = true,
-            onClick = { auth() },
-            height = 60.dp,
-        )
+        if (noScreenLock) {
+            MainButton(
+                label = "Phone settings",
+                onHero = true,
+                onClick = {
+                    runCatching {
+                        activity.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+                    }
+                },
+                height = 60.dp,
+            )
+        } else {
+            MainButton(
+                label = if (failed) "Try again" else "Unlock",
+                iconRes = R.drawable.ic_k_finger,
+                onHero = true,
+                onClick = { auth() },
+                height = 60.dp,
+            )
+        }
     }
 }
