@@ -73,7 +73,6 @@ import com.example.khata.domain.dialPhoneSafe
 import com.example.khata.domain.formatPaise
 import com.example.khata.domain.sendPaymentReminder
 import com.example.khata.domain.sharePdfStatement
-import com.example.khata.ui.add.AddEntrySheet
 import com.example.khata.ui.components.EmptyStateCard
 import com.example.khata.ui.components.InitialAvatar
 import com.example.khata.ui.components.KineticCard
@@ -206,6 +205,8 @@ private fun LedgerQuickAction(
 fun LedgerScreen(
     phone: String,
     onBack: () -> Unit = {},
+    onOpenEntry: (EntryType, String) -> Unit = { _, _ -> },
+    onEditEntry: (Long) -> Unit = {},
     vm: LedgerViewModel = hiltViewModel(),
 ) {
     val contact by vm.contact.collectAsState()
@@ -652,10 +653,16 @@ fun LedgerScreen(
     }
 
     addType?.let { t ->
-        AddEntrySheet(initialContact = phone, initialType = t, onClose = { addType = null })
+        LaunchedEffect(t) {
+            onOpenEntry(t, phone)
+            addType = null
+        }
     }
     editEntry?.let { e ->
-        AddEntrySheet(editEntry = e, onClose = { editEntry = null })
+        LaunchedEffect(e.id) {
+            onEditEntry(e.id)
+            editEntry = null
+        }
     }
     if (showPay && net < 0) {
         PaySheet(phone = phone, name = name, owedPaise = -net, onClose = { showPay = false })

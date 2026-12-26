@@ -1,8 +1,6 @@
 package com.example.khata.ui
 
 import android.net.Uri
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +10,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,11 +27,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.khata.R
 import com.example.khata.data.EntryType
-import com.example.khata.ui.add.AddEntrySheet
+import com.example.khata.ui.add.EntryScreen
 import com.example.khata.ui.components.KhataBottomBar
 import com.example.khata.ui.components.KhataSnack
 import com.example.khata.ui.components.KhataTab
+import com.example.khata.ui.contacts.ContactFormScreen
 import com.example.khata.ui.contacts.ContactsScreen
+import com.example.khata.ui.contacts.PickContactScreen
 import com.example.khata.ui.history.HistoryScreen
 import com.example.khata.ui.home.HomeScreen
 import com.example.khata.ui.ledger.LedgerScreen
@@ -58,8 +59,6 @@ fun KhataNav(
     val isTopTab = KHATA_TABS.any { it.route == route }
 
     var snackMessage by remember { mutableStateOf<String?>(null) }
-    var tempEntryType by remember { mutableStateOf<EntryType?>(null) }
-    var tempEditId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(snackMessage) {
         if (snackMessage != null) {
@@ -107,21 +106,21 @@ fun KhataNav(
                     onOpenContacts = { nav.navigate("settings/contacts") },
                     onOpenHistory = { navigateTab("history") },
                     onOpenLedger = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
-                    onOpenEntry = { type -> tempEntryType = type },
-                    onEditEntry = { id -> tempEditId = id },
+                    onOpenEntry = { type -> nav.navigate("entry?type=${type.name}") },
+                    onEditEntry = { id -> nav.navigate("entry/$id") },
                     onOpenPay = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
                     onOpenBudget = { navigateTab("settings") },
                     onOpenAddAccount = { navigateTab("settings") },
                     onOpenEditAccount = { navigateTab("settings") },
-                    onOpenNewContact = { nav.navigate("settings/contacts") },
+                    onOpenNewContact = { nav.navigate("contact/new?select=false") },
                     onShowSnack = { snackMessage = it },
                     bottomBar = bottomBar,
                 )
             }
             composable("history") {
                 HistoryScreen(
-                    onAddExpense = { tempEntryType = EntryType.EXPENSE },
-                    onEditEntry = { id -> tempEditId = id },
+                    onAddExpense = { nav.navigate("entry?type=EXPENSE") },
+                    onEditEntry = { id -> nav.navigate("entry/$id") },
                     onOpenLedger = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
                     bottomBar = bottomBar,
                 )
@@ -149,22 +148,118 @@ fun KhataNav(
                 arguments = listOf(navArgument("phone") { type = NavType.StringType }),
             ) { entry ->
                 val phone = Uri.decode(entry.arguments?.getString("phone").orEmpty())
-                LedgerScreen(phone = phone, onBack = { nav.popBackStack() })
+                LedgerScreen(
+                    phone = phone,
+                    onBack = { nav.popBackStack() },
+                    onOpenEntry = { type, p ->
+                        nav.navigate("entry?type=${type.name}&phone=${Uri.encode(p)}")
+                    },
+                    onEditEntry = { id -> nav.navigate("entry/$id") },
+                )
             }
-        }
-
-        if (tempEntryType != null) {
-            AddEntrySheet(
-                initialType = tempEntryType ?: EntryType.EXPENSE,
-                onClose = { tempEntryType = null },
-            )
-        }
-        if (tempEditId != null) {
-            // Temporary hook until Phase 4 replaces AddEntrySheet with full EntryScreen.
-            AddEntrySheet(
-                initialType = EntryType.EXPENSE,
-                onClose = { tempEditId = null },
-            )
+            composable(
+                "entry?type={type}&phone={phone}",
+                arguments = listOf(
+                    navArgument("type") { type = NavType.StringType; defaultValue = EntryType.EXPENSE.name },
+                    navArgument("phone") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) { entry ->
+                val typeStr = entry.arguments?.getString("type") ?: EntryType.EXPENSE.name
+                val type = runCatching { EntryType.valueOf(typeStr) }.getOrDefault(EntryType.EXPENSE)
+                val phoneArg = entry.arguments?.getString("phone")?.let { Uri.decode(it) }
+                val pickedPhone by entry.savedStateHandle
+                    .getStateFlow<String?>("pickedPhone", null)
+                    .collectAsState()
+                EntryScreen(
+                    initialType = type,
+                    initialPhone = phoneArg,
+                    pickedPhone = pickedPhone,
+                    onClearPickedPhone = { entry.savedStateHandle["pickedPhone"] = null },
+                    onPickContact = { nav.navigate("contact/pick") },
+                    onBack = { nav.popBackStack() },
+                    onSaved = { msg ->
+                        snackMessage = msg
+                        nav.popBackStack()
+                    },
+                )
+            }
+            composable(
+                "entry/{id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            ) { entry ->
+                val id = entry.arguments?.getLong("id") ?: return@composable
+                val pickedPhone by entry.savedStateHandle
+                    .getStateFlow<String?>("pickedPhone", null)
+                    .collectAsState()
+                EntryScreen(
+                    editingId = id,
+                    pickedPhone = pickedPhone,
+                    onClearPickedPhone = { entry.savedStateHandle["pickedPhone"] = null },
+                    onPickContact = { nav.navigate("contact/pick") },
+                    onBack = { nav.popBackStack() },
+                    onSaved = { msg ->
+                        snackMessage = msg
+                        nav.popBackStack()
+                    },
+                )
+            }
+            composable("contact/pick") {
+                PickContactScreen(
+                    onBack = { nav.popBackStack() },
+                    onPick = { phone ->
+                        nav.previousBackStackEntry?.savedStateHandle?.set("pickedPhone", phone)
+                        nav.popBackStack()
+                    },
+                    onAddNew = { nav.navigate("contact/new?select=true") },
+                    onShowSnack = { snackMessage = it },
+                )
+            }
+            composable(
+                "contact/new?select={select}&phone={phone}",
+                arguments = listOf(
+                    navArgument("select") { type = NavType.BoolType; defaultValue = false },
+                    navArgument("phone") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) { entry ->
+                val select = entry.arguments?.getBoolean("select") ?: false
+                val initPhone = entry.arguments?.getString("phone")?.let { Uri.decode(it) }
+                ContactFormScreen(
+                    initialPhone = initPhone,
+                    selectOnCreate = select,
+                    onBack = { nav.popBackStack() },
+                    onOpenExisting = { existingPhone ->
+                        nav.popBackStack()
+                        nav.navigate("ledger/${Uri.encode(existingPhone)}")
+                    },
+                    onSaved = { norm, name ->
+                        if (select) {
+                            // Pass back to EntryScreen behind contact/pick.
+                            nav.popBackStack()
+                            nav.previousBackStackEntry?.savedStateHandle?.set("pickedPhone", norm)
+                            nav.popBackStack()
+                        } else {
+                            snackMessage = "$name added"
+                            nav.popBackStack()
+                            nav.navigate("ledger/${Uri.encode(norm)}")
+                        }
+                    },
+                )
+            }
+            composable(
+                "contact/{phone}/edit",
+                arguments = listOf(navArgument("phone") { type = NavType.StringType }),
+            ) { entry ->
+                val phone = Uri.decode(entry.arguments?.getString("phone").orEmpty())
+                ContactFormScreen(
+                    editPhone = phone,
+                    onBack = { nav.popBackStack() },
+                    onOpenExisting = { },
+                    onSaved = { _, _ ->
+                        snackMessage = "Contact updated"
+                        nav.popBackStack()
+                    },
+                )
+            }
         }
 
         snackMessage?.let { msg ->
