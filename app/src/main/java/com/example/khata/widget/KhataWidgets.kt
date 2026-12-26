@@ -10,9 +10,10 @@ import android.view.View
 import android.widget.RemoteViews
 import com.example.khata.MainActivity
 import com.example.khata.R
-import com.example.khata.data.DEFAULT_ACCOUNTS
 import com.example.khata.data.KhataDb
 import com.example.khata.domain.formatPaise
+import com.example.khata.domain.mergePeople
+import com.example.khata.domain.summarizePeople
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -75,12 +76,15 @@ class BalancesWidgetProvider : AppWidgetProvider() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val db = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java).db()
-                if (db.accounts().count() == 0) db.accounts().insertAll(DEFAULT_ACCOUNTS)
                 val accounts = db.accounts().getAllOnce()
                 val flows = db.entries().accountFlowsInRange(0L, Long.MAX_VALUE).associateBy { it.accountName }
-                val peerBalances = db.entries().contactVolumes()
-                val toCollect = peerBalances.filter { it.netPaise > 0 }.sumOf { it.netPaise }
-                val toPay = peerBalances.filter { it.netPaise < 0 }.sumOf { -it.netPaise }
+                val summary = summarizePeople(
+                    mergePeople(
+                        contacts = db.contacts().getAll(),
+                        balances = db.entries().contactVolumes(),
+                        snapshots = db.entries().latestSnapshotsOnce(),
+                    )
+                )
 
                 val rowIds = listOf(
                     Triple(R.id.acc_row_1, R.id.acc_icon_1, Pair(R.id.acc_name_1, R.id.acc_bal_1)),
@@ -91,8 +95,8 @@ class BalancesWidgetProvider : AppWidgetProvider() {
                 appWidgetIds.forEach { widgetId ->
                     val views = RemoteViews(context.packageName, R.layout.widget_balances)
                     views.setOnClickPendingIntent(R.id.widget_balances_root, appPendingIntent(context, 100))
-                    views.setTextViewText(R.id.widget_balances_peer_get, "Get ${formatPaise(toCollect)}")
-                    views.setTextViewText(R.id.widget_balances_peer_owe, "Owe ${formatPaise(toPay)}")
+                    views.setTextViewText(R.id.widget_balances_peer_get, "Get ${formatPaise(summary.toCollectPaise)}")
+                    views.setTextViewText(R.id.widget_balances_peer_owe, "Owe ${formatPaise(summary.toPayPaise)}")
 
                     rowIds.forEachIndexed { idx, (rowId, iconId, textPair) ->
                         val acc = accounts.getOrNull(idx)
@@ -123,9 +127,11 @@ class TopOwedWidgetProvider : AppWidgetProvider() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val db = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java).db()
-                val contactMap = db.contacts().getAll().associateBy { it.phoneNorm }
-                val owed = db.entries().contactVolumes()
-                    .filter { !it.phoneNorm.isNullOrBlank() && it.netPaise < 0 }
+                val owed = mergePeople(
+                    contacts = db.contacts().getAll(),
+                    balances = db.entries().contactVolumes(),
+                    snapshots = db.entries().latestSnapshotsOnce(),
+                ).filter { it.netPaise < 0L }
                     .sortedByDescending { -it.netPaise }
                 val totalOwed = owed.sumOf { -it.netPaise }
                 val top2 = owed.take(2)
@@ -150,14 +156,12 @@ class TopOwedWidgetProvider : AppWidgetProvider() {
                             if (item == null) {
                                 views.setViewVisibility(rowId, View.GONE)
                             } else {
-                                val phone = item.phoneNorm.orEmpty()
-                                val name = contactMap[phone]?.name ?: phone
                                 views.setViewVisibility(rowId, View.VISIBLE)
-                                views.setTextViewText(nameId, name)
+                                views.setTextViewText(nameId, item.name)
                                 views.setTextViewText(amtId, formatPaise(-item.netPaise))
                                 views.setOnClickPendingIntent(
                                     rowId,
-                                    appPendingIntent(context, 201 + idx, ledgerPhone = phone)
+                                    appPendingIntent(context, 201 + idx, ledgerPhone = item.phoneNorm)
                                 )
                             }
                         }

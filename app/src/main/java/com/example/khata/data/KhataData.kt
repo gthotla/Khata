@@ -267,7 +267,37 @@ interface EntryDao {
 
     @Query("UPDATE entries SET accountName = :newName WHERE accountName = :oldName")
     suspend fun renameAccountInEntries(oldName: String, newName: String)
+
+    @Query("SELECT * FROM entries WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): EntryEntity?
+
+    @Query("UPDATE entries SET category = :newName WHERE category = :oldName")
+    suspend fun renameCategoryInEntries(oldName: String, newName: String)
+
+    @Query(
+        """SELECT contactPhoneNorm AS phone, contactNameSnap AS name, contactPhoneSnap AS display, MAX(timestamp) AS at
+           FROM entries WHERE contactPhoneNorm IS NOT NULL AND contactNameSnap IS NOT NULL
+           GROUP BY contactPhoneNorm"""
+    )
+    fun latestSnapshots(): Flow<List<ContactSnapshot>>
+
+    @Query(
+        """SELECT contactPhoneNorm AS phone, contactNameSnap AS name, contactPhoneSnap AS display, MAX(timestamp) AS at
+           FROM entries WHERE contactPhoneNorm IS NOT NULL AND contactNameSnap IS NOT NULL
+           GROUP BY contactPhoneNorm"""
+    )
+    suspend fun latestSnapshotsOnce(): List<ContactSnapshot>
+
+    @Query("SELECT MIN(timestamp) FROM entries")
+    suspend fun oldestTimestamp(): Long?
 }
+
+data class ContactSnapshot(
+    val phone: String,
+    val name: String,
+    val display: String?,
+    val at: Long,
+)
 
 @Dao
 interface AccountDao {
@@ -301,6 +331,12 @@ data class MonthTotal(val month: String, val total: Long)
 interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY name ASC")
     fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT COUNT(*) FROM categories")
+    suspend fun count(): Int
+
+    @Query("SELECT * FROM categories WHERE name = :name LIMIT 1")
+    suspend fun getByName(name: String): CategoryEntity?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun seedDefaults(categories: List<CategoryEntity>)
@@ -339,6 +375,12 @@ interface RecurringDao {
     @Insert
     suspend fun insert(rule: RecurringEntity): Long
 
+    @Update
+    suspend fun update(rule: RecurringEntity)
+
+    @Query("SELECT * FROM recurring WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): RecurringEntity?
+
     @Query("DELETE FROM recurring WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -350,6 +392,12 @@ interface RecurringDao {
 
     @Query("UPDATE recurring SET accountName = :newName WHERE accountName = :oldName")
     suspend fun renameAccountInRules(oldName: String, newName: String)
+
+    @Query("UPDATE recurring SET category = :newName WHERE category = :oldName")
+    suspend fun renameCategoryInRules(oldName: String, newName: String)
+
+    @Query("SELECT COUNT(*) FROM recurring WHERE accountName = :accountName")
+    suspend fun countForAccount(accountName: String): Int
 }
 
 @Database(

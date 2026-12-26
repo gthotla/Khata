@@ -1,647 +1,596 @@
 package com.example.khata.ui.home
 
 import android.Manifest
-import android.widget.Toast
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.example.khata.data.ContactsReader
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.khata.R
 import com.example.khata.data.EntryEntity
 import com.example.khata.data.EntryType
+import com.example.khata.domain.formatMinus
 import com.example.khata.domain.formatPaise
-import com.example.khata.domain.formatPaiseForInput
-import com.example.khata.domain.parseRupeesToPaise
-import com.example.khata.domain.sanitizeAmountInput
-import com.example.khata.domain.sendPaymentReminder
-import com.example.khata.ui.add.AddEntrySheet
-import com.example.khata.ui.components.AccountEditorDialog
+import com.example.khata.domain.formatShortRelativeDay
+import com.example.khata.domain.formatSigned
+import com.example.khata.domain.percentOf
 import com.example.khata.ui.components.AccountIcon
-import com.example.khata.ui.components.CleanProgressBar
-import com.example.khata.ui.components.EmptyStateCard
-import com.example.khata.ui.components.EntryRowItem
-import com.example.khata.ui.components.InitialAvatar
-import com.example.khata.ui.components.InsetDivider
-import com.example.khata.ui.components.KhataBrandMark
-import com.example.khata.ui.components.KineticCard
-import com.example.khata.ui.components.ManualContactDialog
-import com.example.khata.ui.components.SectionHeader
-import com.example.khata.ui.components.SegmentedTabBar
-import com.example.khata.ui.components.StatusPill
-import com.example.khata.ui.components.accountTypeLabel
-import com.example.khata.ui.pay.PaySheet
-import kotlin.math.abs
+import com.example.khata.ui.components.AutoFitMoneyText
+import com.example.khata.ui.components.CategoryIconView
+import com.example.khata.ui.components.EmptyState
+import com.example.khata.ui.components.EntryRow
+import com.example.khata.ui.components.HeroPage
+import com.example.khata.ui.components.HeroPill
+import com.example.khata.ui.components.KhataAvatar
+import com.example.khata.ui.components.KhataBar
+import com.example.khata.ui.components.MainButton
+import com.example.khata.ui.components.MoneyText
+import com.example.khata.ui.components.RoundIconButton
+import com.example.khata.ui.components.SoftButton
+import com.example.khata.ui.components.TextLink
+import com.example.khata.domain.sendPaymentReminder
+import com.example.khata.ui.theme.Khata
+import com.example.khata.ui.theme.KhataType
+import java.time.format.TextStyle
+import java.util.Locale
 
-private fun activeAgo(lastActive: Long): String {
-    if (lastActive <= 0) return "New"
-    val days = (System.currentTimeMillis() - lastActive) / 86_400_000L
-    return if (days < 1) "Today" else "${days}d ago"
-}
-
-/**
- * Refined Home screen: minimal brand header with Contacts shortcut, calm spend hero card,
- * unified Balances card, clean Accounts strip, compact Active Debts carousel,
- * and grouped Recent Activity card with FAB bottom clearance.
- */
 @Composable
 fun HomeScreen(
-    onOpenLedger: (String) -> Unit,
-    onOpenHistory: () -> Unit = {},
-    onOpenContacts: () -> Unit = {},
+    onOpenContacts: (filter: String) -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenLedger: (phone: String) -> Unit,
+    onOpenEntry: (type: EntryType) -> Unit,
+    onEditEntry: (id: Long) -> Unit,
+    onOpenPay: (phone: String) -> Unit,
+    onOpenBudget: () -> Unit,
+    onOpenAddAccount: () -> Unit,
+    onOpenEditAccount: (id: Long) -> Unit,
+    onOpenNewContact: () -> Unit,
+    onShowSnack: (String) -> Unit,
+    bottomBar: @Composable () -> Unit,
     vm: HomeViewModel = hiltViewModel(),
 ) {
-    val month by vm.month.collectAsState()
-    val lastMonth by vm.lastMonth.collectAsState()
-    val gave by vm.gave.collectAsState()
-    val got by vm.got.collectAsState()
-    val gaveCount by vm.gaveCount.collectAsState()
-    val gotCount by vm.gotCount.collectAsState()
-    val recent by vm.recent.collectAsState()
+    val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(Unit) { vm.start() }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.onResume()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val monthSpend by vm.month.collectAsState()
+    val toCollect by vm.gave.collectAsState()
+    val toPay by vm.got.collectAsState()
+    val oweMeCount by vm.gaveCount.collectAsState()
+    val iOweCount by vm.gotCount.collectAsState()
     val debts by vm.debts.collectAsState()
+    val recent by vm.recent.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val budget by vm.budget.collectAsState()
     val hasContacts by vm.hasContacts.collectAsState()
+    val hasPeopleEntries by vm.hasPeopleEntries.collectAsState()
+    val todayKey by vm.todayKey.collectAsState()
 
-    var tab by remember { mutableIntStateOf(0) } // 0 all, 1 expenses, 2 peer
-    var editEntry by remember { mutableStateOf<EntryEntity?>(null) }
-    var payTarget by remember { mutableStateOf<DebtRow?>(null) }
-    var editingAccount by remember { mutableStateOf<AccountBalanceRow?>(null) }
-    var addAccountOpen by remember { mutableStateOf(false) }
-    var addManualOpen by remember { mutableStateOf(false) }
-    val ctx = LocalContext.current
-
-    fun performSync() {
-        vm.sync { count ->
-            val msg = if (count > 0) "Synced $count contacts" else "No phone contacts found"
-            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val permLauncher = rememberLauncherForActivityResult(
+    val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) performSync()
-        else Toast.makeText(ctx, "Contacts permission denied. You can add people manually.", Toast.LENGTH_SHORT).show()
-    }
-
-    fun requestOrSyncContacts() {
-        if (ContactsReader.hasPermission(ctx)) performSync()
-        else permLauncher.launch(Manifest.permission.READ_CONTACTS)
-    }
-
-    LaunchedEffect(Unit) { vm.start() }
-
-    val pct = remember(lastMonth, month) {
-        if (lastMonth <= 0) null
-        else ((month - lastMonth) * 100.0 / lastMonth).toInt()
-    }
-    val used = remember(month, budget) {
-        if (budget <= 0) 0f else (month.toFloat() / budget).coerceIn(0f, 1f)
-    }
-    val overBudget = budget > 0 && month > budget
-    val netPeer = gave - got
-    val shown = remember(recent, tab) {
-        recent.filter {
-            when (tab) {
-                1 -> it.type == EntryType.EXPENSE
-                2 -> it.type != EntryType.EXPENSE
-                else -> true
+        if (granted) {
+            vm.sync { count ->
+                onShowSnack(if (count > 0) "Synced $count contacts" else "No contacts found on this phone")
             }
-        }.take(6)
+        } else {
+            onShowSnack("Contacts are off. You can still add people here.")
+        }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Minimal Header
-        item {
+    val c = Khata.colors
+    val monthName = todayKey.month.getDisplayName(TextStyle.FULL, Locale.US)
+
+    HeroPage(
+        bottomBar = bottomBar,
+        hero = {
             Row(
-                Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    KhataBrandMark(size = 32.dp)
-                    Text(
-                        "Khata",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-                Surface(
-                    onClick = onOpenContacts,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Outlined.Group,
-                            contentDescription = "Contacts",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            "Contacts",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
+                Text(text = "Khata", style = KhataType.bar20, color = c.onHero)
+                RoundIconButton(
+                    iconRes = R.drawable.ic_k_users,
+                    contentDescription = "Contacts",
+                    onClick = { onOpenContacts("all") },
+                    onHero = true,
+                )
             }
-        }
 
-        // Clean Monthly Spend Hero Card
-        item {
-            KineticCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Spent in $monthName",
+                    style = KhataType.label14,
+                    color = c.onHeroMuted,
+                )
+                AutoFitMoneyText(
+                    text = formatPaise(monthSpend),
+                    style = KhataType.hero80,
+                    color = c.onHero,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            if (budget > 0L) {
+                val pct = percentOf(monthSpend, budget)
+                val over = monthSpend > budget
+                val diff = if (over) monthSpend - budget else budget - monthSpend
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KhataBar(
+                        fraction = if (over) 1f else (monthSpend.toFloat() / budget.toFloat()),
+                        onHero = true,
+                        fillColor = if (over) c.onHeroDebit else c.onHero,
+                        height = 6.dp,
+                    )
                     Row(
-                        Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "Monthly spend",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        MoneyText(
+                            text = "$pct% of ${formatPaise(budget)}",
+                            style = KhataType.label14,
+                            color = c.onHeroMuted,
                         )
-                        pct?.let {
-                            val down = it <= 0
-                            StatusPill(
-                                text = (if (down) "↓ ${-it}%" else "↑ ${it}%") + " vs last mo",
-                                containerColor = if (down) MaterialTheme.colorScheme.secondaryContainer
-                                else MaterialTheme.colorScheme.errorContainer,
-                                contentColor = if (down) MaterialTheme.colorScheme.secondary
-                                else MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            formatPaise(month),
-                            style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            "of ${formatPaise(budget)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 5.dp)
-                        )
-                    }
-                    CleanProgressBar(
-                        progress = used,
-                        color = if (overBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        height = 6.dp
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        val rawPct = if (budget > 0) ((month * 100) / budget).toInt() else 0
-                        Text(
-                            "$rawPct% used",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (overBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            if (overBudget) "Over by ${formatPaise(month - budget)}"
-                            else "${formatPaise(budget - month)} remaining",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (overBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        MoneyText(
+                            text = if (over) "${formatPaise(diff)} over" else "${formatPaise(diff)} left",
+                            style = KhataType.label14.copy(fontWeight = if (over) FontWeight.SemiBold else FontWeight.Normal),
+                            color = if (over) c.onHeroDebit else c.onHeroMuted,
                         )
                     }
                 }
-            }
-        }
-
-        // Unified Peer Balances Card
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(
-                    title = "Peer balances",
-                    badge = if (gave > 0 || got > 0) {
-                        "Net " + (if (netPeer >= 0) "+" else "") + formatPaise(netPeer)
-                    } else null,
-                    actionLabel = "Settle up",
-                    onAction = onOpenContacts,
+            } else {
+                TextLink(
+                    label = "Set a monthly budget",
+                    onClick = onOpenBudget,
+                    onHero = true,
                 )
-                KineticCard(onClick = onOpenContacts, cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                    Row(
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                HeroPill(
+                    label = "Expense",
+                    iconRes = R.drawable.ic_k_plus,
+                    primary = true,
+                    onClick = { onOpenEntry(EntryType.EXPENSE) },
+                )
+                HeroPill(
+                    label = "You gave",
+                    iconRes = R.drawable.ic_k_up,
+                    onClick = { onOpenEntry(EntryType.GAVE) },
+                )
+                HeroPill(
+                    label = "You got",
+                    iconRes = R.drawable.ic_k_down,
+                    onClick = { onOpenEntry(EntryType.GOT) },
+                )
+            }
+        },
+        sheet = {
+            // 1. You'll get / You owe split summary
+            if (hasPeopleEntries) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .weight(1f)
+                            .clickable(role = Role.Button) { onOpenContacts("owe_me") }
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.secondaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Filled.ArrowDownward,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
-                                Text(
-                                    "You'll get",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                formatPaise(gave),
-                                color = MaterialTheme.colorScheme.secondary,
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Text(
-                                "$gaveCount ${if (gaveCount == 1) "person" else "people"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        val label = if (oweMeCount > 0) {
+                            val unit = if (oweMeCount == 1) "person" else "people"
+                            "You'll get · $oweMeCount $unit"
+                        } else {
+                            "You'll get"
                         }
-                        VerticalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
-                            thickness = 0.75.dp,
-                            modifier = Modifier.fillMaxHeight().padding(vertical = 2.dp)
+                        Text(text = label, style = KhataType.label14, color = c.muted, maxLines = 1)
+                        MoneyText(
+                            text = formatPaise(toCollect),
+                            style = KhataType.total32,
+                            color = if (toCollect > 0L) c.credit else c.ink,
                         )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.errorContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Filled.ArrowUpward,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
-                                Text(
-                                    "You owe",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                formatPaise(got),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Text(
-                                "$gotCount ${if (gotCount == 1) "person" else "people"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    }
+
+                    VerticalDivider(
+                        modifier = Modifier.height(48.dp),
+                        thickness = 1.dp,
+                        color = c.line,
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(role = Role.Button) { onOpenContacts("i_owe") }
+                            .padding(start = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        val label = if (iOweCount > 0) {
+                            val unit = if (iOweCount == 1) "person" else "people"
+                            "You owe · $iOweCount $unit"
+                        } else {
+                            "You owe"
                         }
+                        Text(text = label, style = KhataType.label14, color = c.muted, maxLines = 1)
+                        MoneyText(
+                            text = formatPaise(toPay),
+                            style = KhataType.total32,
+                            color = if (toPay > 0L) c.debit else c.ink,
+                        )
                     }
                 }
             }
-        }
 
-        // Clean Accounts Strip
-        if (accounts.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(
-                        title = "Accounts",
-                        actionLabel = "+ Add",
-                        onAction = { addAccountOpen = true },
+            // 2. First-run card when there are no contacts and no people entries
+            if (!hasContacts && !hasPeopleEntries) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(c.soft)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Track money with people", style = KhataType.name19, color = c.ink)
+                    Text(
+                        "Bring in your contacts to see who owes who. Khata never uploads them.",
+                        style = KhataType.body16,
+                        color = c.muted,
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(accounts, key = { it.entity.id }) { acc ->
-                            KineticCard(
-                                onClick = { editingAccount = acc },
-                                cornerRadius = 16.dp,
-                                modifier = Modifier.width(156.dp)
-                            ) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        AccountIcon(
-                                            accountName = acc.entity.name,
-                                            accountType = acc.entity.type,
-                                            size = 26.dp
-                                        )
-                                        Text(
-                                            acc.entity.name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MainButton(
+                            label = "Allow contacts",
+                            onClick = {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    ctx, Manifest.permission.READ_CONTACTS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    vm.sync { count ->
+                                        onShowSnack(
+                                            if (count > 0) "Synced $count contacts"
+                                            else "No contacts found on this phone"
                                         )
                                     }
-                                    Text(
-                                        formatPaise(acc.balancePaise),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = if (acc.balancePaise < 0) MaterialTheme.colorScheme.error
-                                        else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        accountTypeLabel(acc.entity.type),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                    )
+                                } else {
+                                    permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!hasContacts && recent.isEmpty()) {
-            item {
-                KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Track money by person", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Allow contacts access to pick friends quickly, or add someone manually. Everything stays on your phone.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.weight(1f),
+                            height = 48.dp,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { requestOrSyncContacts() }, shape = CircleShape) {
-                                Text("Allow contacts")
+                        SoftButton(
+                            label = "Add one",
+                            onClick = onOpenNewContact,
+                            modifier = Modifier.weight(1f),
+                            height = 48.dp,
+                        )
+                    }
+                }
+            }
+
+            // 3. Accounts strip
+            if (accounts.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Accounts", style = KhataType.section16, color = c.ink)
+                        TextLink(label = "Add", onClick = onOpenAddAccount)
+                    }
+
+                    if (accounts.size <= 3) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            accounts.forEach { acc ->
+                                HomeAccountCard(
+                                    acc = acc,
+                                    onClick = { onOpenEditAccount(acc.entity.id) },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
-                            OutlinedButton(onClick = { addManualOpen = true }, shape = CircleShape) {
-                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Add manually")
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            accounts.forEach { acc ->
+                                HomeAccountCard(
+                                    acc = acc,
+                                    onClick = { onOpenEditAccount(acc.entity.id) },
+                                    modifier = Modifier.width(114.dp),
+                                )
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Active Debts Carousel
-        if (debts.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(
-                        title = "Active debts",
-                        badge = "${debts.size} open",
-                        actionLabel = "All",
-                        onAction = onOpenContacts,
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(debts.take(6), key = { it.phone }) { d ->
-                            val owesYou = d.net > 0
-                            KineticCard(
-                                onClick = { onOpenLedger(d.phone) },
-                                cornerRadius = 18.dp,
-                                modifier = Modifier.width(216.dp)
+            // 4. Open balances (top creditor + top debtor, or top two of non-empty side)
+            val topOweMe = debts.filter { it.net > 0L }.sortedByDescending { it.net }
+            val topIOwe = debts.filter { it.net < 0L }.sortedBy { it.net }
+            val openRows = buildList {
+                if (topOweMe.isNotEmpty() && topIOwe.isNotEmpty()) {
+                    add(topOweMe.first())
+                    add(topIOwe.first())
+                } else {
+                    addAll((topOweMe + topIOwe).take(2))
+                }
+            }
+            if (openRows.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Open balances", style = KhataType.section16, color = c.ink)
+                        TextLink(label = "See all", onClick = { onOpenContacts("all") })
+                    }
+                    openRows.forEach { row ->
+                        val owesYou = row.net > 0L
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 60.dp)
+                                .clickable(role = Role.Button) { onOpenLedger(row.phone) }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            KhataAvatar(name = row.name, size = 42.dp)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        InitialAvatar(d.name, photoUri = d.photoUri, size = 38.dp)
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                d.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                activeAgo(d.lastActive),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.Bottom
-                                    ) {
-                                        Column {
-                                            Text(
-                                                if (owesYou) "Owes you" else "You owe",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                formatPaise(abs(d.net)),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                color = if (owesYou) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                                Text(
+                                    text = row.name,
+                                    style = KhataType.row17,
+                                    color = c.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                MoneyText(
+                                    text = if (owesYou) "Owes you ${formatPaise(row.net)}"
+                                    else "You owe ${formatPaise(-row.net)}",
+                                    style = KhataType.label14,
+                                    color = if (owesYou) c.credit else c.debit,
+                                )
+                            }
+                            if (owesYou) {
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 40.dp)
+                                        .clip(CircleShape)
+                                        .background(c.soft)
+                                        .clickable(role = Role.Button) {
+                                            val firstName = row.name.substringBefore(" ")
+                                            sendPaymentReminder(
+                                                ctx,
+                                                row.phone,
+                                                "Hi $firstName, quick reminder that ${formatPaise(row.net)} is pending on Khata.",
                                             )
                                         }
-                                        if (owesYou) {
-                                            Surface(
-                                                onClick = {
-                                                    sendPaymentReminder(
-                                                        ctx,
-                                                        d.phone,
-                                                        "Hi ${d.name}, a friendly reminder: ${formatPaise(d.net)} is pending on our ledger."
-                                                    )
-                                                },
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.secondary
-                                            ) {
-                                                Row(
-                                                    Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(13.dp))
-                                                    Text("Remind", style = MaterialTheme.typography.labelMedium)
-                                                }
-                                            }
-                                        } else {
-                                            Button(
-                                                onClick = { payTarget = d },
-                                                shape = CircleShape,
-                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                                                modifier = Modifier.height(30.dp)
-                                            ) {
-                                                Text("Pay", style = MaterialTheme.typography.labelMedium)
-                                            }
-                                        }
-                                    }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "Remind",
+                                        style = KhataType.label15.copy(fontWeight = FontWeight.SemiBold),
+                                        color = c.ink,
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 40.dp)
+                                        .widthIn(min = 68.dp)
+                                        .clip(CircleShape)
+                                        .background(c.primary)
+                                        .clickable(role = Role.Button) { onOpenPay(row.phone) }
+                                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "Pay",
+                                        style = KhataType.label15.copy(fontWeight = FontWeight.SemiBold),
+                                        color = c.onPrimary,
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Grouped Recent Activity
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(
-                    title = "Recent activity",
-                    actionLabel = "View all",
-                    onAction = onOpenHistory,
-                )
-                SegmentedTabBar(
-                    options = listOf("All", "Expenses", "Peer"),
-                    selectedIndex = tab,
-                    onSelect = { tab = it }
-                )
-                if (shown.isEmpty()) {
-                    EmptyStateCard(
-                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+            // 5. Recent (latest 6)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Recent", style = KhataType.section16, color = c.ink)
+                    if (recent.isNotEmpty()) {
+                        TextLink(label = "See all", onClick = onOpenHistory)
+                    }
+                }
+                if (recent.isEmpty()) {
+                    EmptyState(
+                        iconRes = R.drawable.ic_k_clock,
                         title = "No entries yet",
-                        subtitle = "Tap + to log an expense or record a peer split.",
+                        body = "Tap Expense above to add your first one",
                     )
                 } else {
-                    KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                        shown.forEachIndexed { idx, e ->
-                            if (idx > 0) InsetDivider(startPadding = 66.dp)
-                            EntryRowItem(
-                                entry = e,
-                                onClick = {
-                                    if (e.contactPhoneNorm != null) onOpenLedger(e.contactPhoneNorm)
-                                    else editEntry = e
-                                }
-                            )
+                    recent.take(6).forEachIndexed { idx, entry ->
+                        HomeEntryItem(
+                            entry = entry,
+                            onEditEntry = onEditEntry,
+                            onOpenLedger = onOpenLedger,
+                        )
+                        if (idx < recent.take(6).lastIndex) {
+                            HorizontalDivider(thickness = 1.dp, color = c.line.copy(alpha = 0.6f))
                         }
                     }
                 }
             }
+        },
+    )
+}
+
+@Composable
+private fun HomeAccountCard(
+    acc: AccountBalanceRow,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Khata.colors
+    val neg = acc.balancePaise < 0L
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.sheet)
+            .border(1.dp, c.line, RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AccountIcon(
+            accountName = acc.entity.name,
+            accountType = acc.entity.type,
+            size = 28.dp,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = acc.entity.name,
+                style = KhataType.label14,
+                color = c.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            MoneyText(
+                text = formatMinus(acc.balancePaise),
+                style = KhataType.amount17,
+                color = if (neg) c.debit else c.ink,
+            )
         }
     }
+}
 
-    editEntry?.let { e ->
-        AddEntrySheet(editEntry = e, onClose = { editEntry = null })
+@Composable
+private fun HomeEntryItem(
+    entry: EntryEntity,
+    onEditEntry: (Long) -> Unit,
+    onOpenLedger: (String) -> Unit,
+) {
+    val c = Khata.colors
+    val isExpense = entry.type == EntryType.EXPENSE
+    val isGot = entry.type == EntryType.GOT
+    val dayStr = formatShortRelativeDay(entry.timestamp)
+    val title = entry.note.ifBlank {
+        when (entry.type) {
+            EntryType.EXPENSE -> entry.category
+            EntryType.GAVE -> "You gave"
+            EntryType.GOT -> "You got"
+        }
     }
-    payTarget?.let { d ->
-        PaySheet(phone = d.phone, name = d.name, owedPaise = -d.net, onClose = { payTarget = null })
+    val subBase = if (isExpense) entry.category else (entry.contactNameSnap ?: entry.contactPhoneNorm ?: "Person")
+    val signed = if (isGot) formatSigned(entry.amountPaise) else formatSigned(-entry.amountPaise)
+    val verb = when (entry.type) {
+        EntryType.EXPENSE -> "expense"
+        EntryType.GAVE -> "you gave"
+        EntryType.GOT -> "you got"
     }
-    editingAccount?.let { row ->
-        AccountEditorDialog(
-            title = "Edit account",
-            confirmLabel = "Save",
-            initialName = row.entity.name,
-            initialType = row.entity.type,
-            initialOpening = formatPaiseForInput(row.entity.openingBalancePaise),
-            onDismiss = { editingAccount = null },
-            onConfirm = { newName, newType, opening ->
-                vm.updateAccount(row.entity, newName, newType, opening)
-                editingAccount = null
+
+    EntryRow(
+        title = title,
+        subtitle = "$subBase · $dayStr",
+        amountText = signed,
+        amountColor = if (isGot) c.credit else c.ink,
+        accessibilityLabel = "$title, $subBase, $dayStr, $verb ${formatPaise(entry.amountPaise)}",
+        leading = {
+            if (isExpense) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(c.soft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CategoryIconView(name = entry.category, icon = null, size = 20.dp, tint = c.ink)
+                }
+            } else {
+                KhataAvatar(name = subBase, size = 42.dp)
             }
-        )
-    }
-    if (addAccountOpen) {
-        AccountEditorDialog(
-            title = "Add account",
-            confirmLabel = "Add",
-            onDismiss = { addAccountOpen = false },
-            onConfirm = { name, type, opening ->
-                vm.addAccount(name, type, opening)
-                addAccountOpen = false
-                Toast.makeText(ctx, "Added $name", Toast.LENGTH_SHORT).show()
+        },
+        onClick = {
+            val phone = entry.contactPhoneNorm
+            if (!isExpense && !phone.isNullOrBlank()) {
+                onOpenLedger(phone)
+            } else {
+                onEditEntry(entry.id)
             }
-        )
-    }
-    if (addManualOpen) {
-        ManualContactDialog(
-            onDismiss = { addManualOpen = false },
-            onSave = { name, norm, display, upi ->
-                vm.addManualContact(name, norm, display, upi)
-                addManualOpen = false
-                Toast.makeText(ctx, "Added $name", Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
+        },
+    )
 }

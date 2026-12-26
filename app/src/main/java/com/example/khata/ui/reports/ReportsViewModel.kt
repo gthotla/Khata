@@ -12,9 +12,14 @@ import com.example.khata.domain.dayEndExclusiveMillis
 import com.example.khata.domain.dayStartMillis
 import com.example.khata.domain.formatRangeLabel
 import com.example.khata.domain.lastSixMonthWindows
+import com.example.khata.domain.mergePeople
 import com.example.khata.domain.monthBoundsShifted
 import com.example.khata.domain.monthTitleForOffset
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,7 +45,9 @@ data class PeriodReport(
     val accounts: List<AccountFlow>,
     val peers: List<TopPeer>,
     val trend: List<MonthTotal>,
+    val trendMonthOffsets: List<Int>,
     val entries: List<EntryEntity>,
+    val isCustomRange: Boolean,
 )
 
 @HiltViewModel
@@ -50,18 +57,20 @@ class ReportsViewModel @Inject constructor(
     private val categories: CategoryDao,
 ) : ViewModel() {
     private val _state = MutableStateFlow<PeriodReport?>(null)
+    private val _oldestOffset = MutableStateFlow(0)
     val state = _state.asStateFlow()
+    val oldestOffset = _oldestOffset.asStateFlow()
 
     suspend fun loadMonth(offset: Int) {
         val (s, e) = monthBoundsShifted(offset)
-        loadBounds(s, e, monthTitleForOffset(offset), trendEndOffset = offset)
+        loadBounds(s, e, monthTitleForOffset(offset), trendEndOffset = offset, isCustomRange = false)
     }
 
     suspend fun loadCustomRange(startMs: Long, endInclusiveMs: Long) {
         val s = dayStartMillis(minOf(startMs, endInclusiveMs))
         val endDay = maxOf(startMs, endInclusiveMs)
         val e = dayEndExclusiveMillis(endDay)
-        loadBounds(s, e, formatRangeLabel(s, endDay), trendEndOffset = 0)
+        loadBounds(s, e, formatRangeLabel(s, endDay), trendEndOffset = 0, isCustomRange = true)
     }
 
     private suspend fun loadBounds(
@@ -69,38 +78,52 @@ class ReportsViewModel @Inject constructor(
         e: Long,
         title: String,
         trendEndOffset: Int,
+        isCustomRange: Boolean,
     ) {
+        val oldestTs = entries.oldestTimestamp()
+        if (oldestTs != null) {
+            val zone = ZoneId.systemDefault()
+            val oldestYm = YearMonth.from(Instant.ofEpochMilli(oldestTs).atZone(zone))
+            val curYm = YearMonth.now(zone)
+            _oldestOffset.value = ChronoUnit.MONTHS.between(oldestYm, curYm).toInt().coerceAtLeast(0)
+        } else {
+            _oldestOffset.value = 0
+        }
+
         val expense = entries.monthExpense(s, e)
         val gave = entries.monthGave(s, e)
         val got = entries.monthGot(s, e)
         val cats = entries.spendByCategoryDetailed(s, e)
         val accountFlows = entries.accountFlowsInRange(s, e)
-
-        val vols = entries.contactVolumesInRange(s, e)
-        val contactMap = contacts.getAll().associateBy { it.phoneNorm }
         val periodRows = entries.monthEntries(s, e)
-        val snapNames = periodRows.mapNotNull { row ->
-            row.contactPhoneNorm?.let { p -> row.contactNameSnap?.let { p to it } }
-        }.toMap()
 
-        val peers = vols.mapNotNull { v ->
-            val phone = v.phoneNorm ?: return@mapNotNull null
-            val c = contactMap[phone]
-            TopPeer(
-                phone = phone,
-                name = c?.name ?: snapNames[phone] ?: phone,
-                photoUri = c?.photoUri,
-                gave = v.gavePaise,
-                got = v.gotPaise,
-            )
-        }.sortedByDescending { it.volume }.take(3)
+        val mergedPeople = mergePeople(
+            contacts = contacts.getAll(),
+            balances = entries.contactVolumesInRange(s, e),
+            snapshots = entries.latestSnapshotsOnce(),
+        )
+        val peers = mergedPeople
+            .filter { it.gavePaise > 0L || it.gotPaise > 0L }
+            .map { p ->
+                TopPeer(
+                    phone = p.phoneNorm,
+                    name = p.name,
+                    photoUri = p.photoUri,
+                    gave = p.gavePaise,
+                    got = p.gotPaise,
+                )
+            }
+            .sortedByDescending { it.volume }
+            .take(4)
 
         val budgetMap = mutableMapOf<String, Long?>()
         categories.observeAll().first().forEach { budgetMap[it.name] = it.budgetPaise }
 
-        val trend = lastSixMonthWindows(trendEndOffset).map { w ->
+        val windows = lastSixMonthWindows(trendEndOffset)
+        val trend = windows.map { w ->
             MonthTotal(w.shortLabel, entries.monthExpense(w.startMs, w.endMs))
         }
+        val offsets = (5 downTo 0).map { trendEndOffset + it }
 
         _state.value = PeriodReport(
             title = title,
@@ -112,7 +135,9 @@ class ReportsViewModel @Inject constructor(
             accounts = accountFlows.sortedByDescending { it.expensePaise + it.gavePaise + it.gotPaise },
             peers = peers,
             trend = trend,
+            trendMonthOffsets = offsets,
             entries = periodRows,
+            isCustomRange = isCustomRange,
         )
     }
 }

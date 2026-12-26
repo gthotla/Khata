@@ -4,8 +4,6 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.room.Room
-import com.example.khata.data.DEFAULT_ACCOUNTS
-import com.example.khata.data.DEFAULT_CATEGORIES
 import com.example.khata.data.KhataDb
 import com.example.khata.data.MIGRATION_3_4
 import com.example.khata.data.MIGRATION_4_5
@@ -26,7 +24,7 @@ object AppModule {
     fun provideDb(@ApplicationContext ctx: Context): KhataDb =
         Room.databaseBuilder(ctx, KhataDb::class.java, "khata.db")
             .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
-            .fallbackToDestructiveMigration()
+            .fallbackToDestructiveMigrationFrom(1, 2)
             .build()
 
     @Provides
@@ -48,12 +46,4 @@ object AppModule {
     @Singleton
     fun provideSettings(@ApplicationContext ctx: Context): DataStore<Preferences> =
         ctx.appSettings
-}
-
-/** Seed defaults on first launch from a coroutine scope. */
-suspend fun seedCategories(db: KhataDb) {
-    db.categories().seedDefaults(DEFAULT_CATEGORIES)
-    if (db.accounts().count() == 0) {
-        db.accounts().insertAll(DEFAULT_ACCOUNTS)
-    }
 }
