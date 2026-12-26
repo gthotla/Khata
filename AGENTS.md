@@ -52,8 +52,14 @@ Settings → Contacts (route `settings/contacts`), not from a tab.
 
 Requires Android SDK (compileSdk 36) + JDK 17+. First build downloads AGP/Kotlin/Compose deps.
 
+## Releases
+
+- How to build, sign and publish: `docs/RELEASING.md`.
+- Every tagged release must follow `docs/RELEASE-NOTES.md` when writing its notes.
+
 ## Docs
 
 - Plan + per-phase log: `docs/`
+- Releasing: `docs/RELEASING.md` · release notes rules: `docs/RELEASE-NOTES.md`
 - Work backlog (update after every phase): `BACKLOG.md`
 - PRD: `khata-design-and-build-guide.md` · UI refs: `stitch_contact_centric_expense_tracker/`

@@ -18,3 +18,8 @@ local.properties
 *.log
 .DS_Store
 Thumbs.db
+
+# Signing keys and passwords (never commit)
+keystore.properties
+*.jks
+*.keystore
