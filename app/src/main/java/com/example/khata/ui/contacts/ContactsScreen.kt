@@ -1,90 +1,79 @@
 package com.example.khata.ui.contacts
 
 import android.Manifest
-import android.widget.Toast
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.khata.data.ContactBalance
+import com.example.khata.R
 import com.example.khata.data.ContactDao
-import com.example.khata.data.ContactEntity
 import com.example.khata.data.ContactsReader
 import com.example.khata.data.EntryDao
+import com.example.khata.domain.PeopleSummary
+import com.example.khata.domain.PersonRow
 import com.example.khata.domain.dialPhoneSafe
 import com.example.khata.domain.formatPaise
+import com.example.khata.domain.mergePeople
 import com.example.khata.domain.sendPaymentReminder
-import com.example.khata.ui.components.EmptyStateCard
-import com.example.khata.ui.components.InitialAvatar
-import com.example.khata.ui.components.KineticCard
-import com.example.khata.ui.components.ManualContactDialog
-import com.example.khata.ui.components.SegmentedTabBar
-import com.example.khata.ui.components.SoftSearchField
-import com.example.khata.ui.components.StatusPill
-import com.example.khata.ui.pay.PaySheet
+import com.example.khata.domain.summarizePeople
+import com.example.khata.ui.components.AutoFitMoneyText
+import com.example.khata.ui.components.EmptyState
+import com.example.khata.ui.components.HeroOverlap
+import com.example.khata.ui.components.KhataAvatar
+import com.example.khata.ui.components.KhataChip
+import com.example.khata.ui.components.KhataSearchBar
+import com.example.khata.ui.components.MainButton
+import com.example.khata.ui.components.MaxContentWidth
+import com.example.khata.ui.components.MoneyText
+import com.example.khata.ui.components.RoundIconButton
+import com.example.khata.ui.components.SheetRadius
+import com.example.khata.ui.components.TextLink
+import com.example.khata.ui.theme.Khata
+import com.example.khata.ui.theme.KhataType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -93,400 +82,407 @@ class ContactsViewModel @Inject constructor(
     private val entries: EntryDao,
     private val reader: ContactsReader,
 ) : ViewModel() {
-    private val _all = MutableStateFlow<List<ContactEntity>>(emptyList())
-    private val _balances = MutableStateFlow<Map<String, Long>>(emptyMap())
-    val all = _all.asStateFlow()
-    val balances = _balances.asStateFlow()
+    private val _summary = MutableStateFlow(
+        PeopleSummary(emptyList(), 0L, 0L, 0, 0, 0)
+    )
+    val summary = _summary.asStateFlow()
 
-    suspend fun refresh() {
-        contacts.observeAll().collect { _all.value = it }
-    }
-
-    suspend fun refreshBalances() {
-        entries.observeBalances().collect { list: List<ContactBalance> ->
-            _balances.value = list.associate { (it.phoneNorm ?: "") to it.netPaise }
+    init {
+        viewModelScope.launch {
+            combine(
+                contacts.observeAll(),
+                entries.observeBalances(),
+                entries.latestSnapshots(),
+            ) { cs, bs, snaps ->
+                summarizePeople(mergePeople(cs, bs, snaps))
+            }.collect { _summary.value = it }
         }
     }
 
-    fun importContacts(onDone: (Int) -> Unit = {}) = viewModelScope.launch {
+    fun sync(onDone: (Int) -> Unit) = viewModelScope.launch {
         val found = reader.readAll()
         if (found.isNotEmpty()) contacts.insertAll(found)
         onDone(found.size)
     }
-
-    fun addManual(name: String, phoneNorm: String, phoneDisplay: String, upiId: String?) =
-        viewModelScope.launch {
-            contacts.upsert(
-                ContactEntity(
-                    phoneNorm = phoneNorm,
-                    name = name,
-                    phoneDisplay = phoneDisplay,
-                    upiId = upiId,
-                    lastActivityAt = System.currentTimeMillis(),
-                )
-            )
-        }
 }
 
-/**
- * Refined Contacts hub: single-line search bar, sleek filter chips, unified Net Balances card
- * with vertical hairline divider, fixed pluralization, crisp contact ledger cards.
- */
+private enum class ContactsFilter { ALL, OWE_ME, I_OWE, SETTLED }
+
 @Composable
 fun ContactsScreen(
+    initialFilter: String = "all",
+    onBack: () -> Unit,
     onOpenLedger: (String) -> Unit,
-    onBack: () -> Unit = {},
+    onOpenPay: (String) -> Unit = onOpenLedger,
+    onAddContact: () -> Unit = {},
+    onShowSnack: (String) -> Unit = {},
     vm: ContactsViewModel = hiltViewModel(),
 ) {
-    val all by vm.all.collectAsState()
-    val balances by vm.balances.collectAsState()
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableIntStateOf(0) } // 0 all, 1 owes me, 2 i owe, 3 settled
-    var addManualOpen by remember { mutableStateOf(false) }
-    var payTarget by remember { mutableStateOf<Pair<ContactEntity, Long>?>(null) }
     val ctx = LocalContext.current
-
-    fun syncNow() {
-        vm.importContacts { count ->
-            Toast.makeText(
-                ctx,
-                if (count > 0) "Synced $count contacts" else "No phone contacts found",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) syncNow()
-        else Toast.makeText(ctx, "Contacts permission denied.", Toast.LENGTH_SHORT).show()
-    }
-
-    fun requestOrSync() {
-        if (ContactsReader.hasPermission(ctx)) syncNow()
-        else launcher.launch(Manifest.permission.READ_CONTACTS)
-    }
-
-    LaunchedEffect(Unit) {
-        launch { vm.refreshBalances() }
-        vm.refresh()
-    }
-
-    val nets = remember(all, balances) { all.associate { it.phoneNorm to (balances[it.phoneNorm] ?: 0L) } }
-    val owesMe = remember(nets) { nets.count { it.value > 0 } }
-    val iOwe = remember(nets) { nets.count { it.value < 0 } }
-    val settledCount = remember(nets) { nets.count { it.value == 0L } }
-    val toCollect = remember(nets) { nets.values.filter { it > 0 }.sum() }
-    val toPay = remember(nets) { nets.values.filter { it < 0 }.sum() }
-    val netTotal = toCollect + toPay
-
-    val rows = remember(all, nets, query, filter) {
-        all.filter {
-            query.isBlank() || it.name.contains(query, true) || it.phoneDisplay.contains(query)
-        }.filter {
-            val net = nets[it.phoneNorm] ?: 0L
-            when (filter) {
-                1 -> net > 0
-                2 -> net < 0
-                3 -> net == 0L
-                else -> true
-            }
-        }.sortedByDescending {
-            (nets[it.phoneNorm] ?: 0L).let { n -> if (n == 0L) Long.MIN_VALUE else abs(n) }
-        }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        // Minimal Top Header
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            Column {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                        Text(
-                            "Contacts",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    IconButton(onClick = { addManualOpen = true }) {
-                        Icon(Icons.Filled.PersonAdd, contentDescription = "Add contact manually")
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), thickness = 0.75.dp)
-            }
-        }
-
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Spacer(Modifier.height(0.dp))
-
-            SoftSearchField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = "Search name or phone"
-            )
-
-            SegmentedTabBar(
-                options = listOf(
-                    "All ${all.size}",
-                    "Owes $owesMe",
-                    "Owe $iOwe",
-                    "Settled $settledCount",
-                ),
-                selectedIndex = filter,
-                onSelect = { filter = it }
-            )
-
-            // Unified Net Balances Summary Card (no nested gray boxes)
-            KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Net peer balance", style = MaterialTheme.typography.titleMedium)
-                        StatusPill(
-                            text = (if (netTotal >= 0) "+" else "") + formatPaise(netTotal),
-                            containerColor = if (netTotal >= 0) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.errorContainer,
-                            contentColor = if (netTotal >= 0) MaterialTheme.colorScheme.secondary
-                            else MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), thickness = 0.75.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                "To collect",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                "+${formatPaise(toCollect)}",
-                                color = MaterialTheme.colorScheme.secondary,
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Text(
-                                "$owesMe ${if (owesMe == 1) "friend" else "friends"} pending",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        VerticalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                            thickness = 0.75.dp,
-                            modifier = Modifier.fillMaxHeight()
-                        )
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .padding(start = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                "To pay",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                formatPaise(toPay),
-                                color = MaterialTheme.colorScheme.tertiary,
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Text(
-                                "$iOwe ${if (iOwe == 1) "friend" else "friends"} pending",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (all.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Outlined.Group,
-                    title = "No contacts yet",
-                    subtitle = "Sync phone contacts or add someone manually. Everything stays offline on your device.",
-                    action = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { requestOrSync() }, shape = CircleShape) {
-                                Text("Sync contacts")
-                            }
-                            OutlinedButton(onClick = { addManualOpen = true }, shape = CircleShape) {
-                                Text("Add manually")
-                            }
-                        }
-                    }
-                )
-            } else if (rows.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Outlined.Group,
-                    title = "No matches",
-                    subtitle = "Try clearing your search or switching balance filters."
-                )
-            }
-
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(rows, key = { it.phoneNorm }) { c ->
-                    val net = nets[c.phoneNorm] ?: 0L
-                    KineticCard(
-                        onClick = { onOpenLedger(c.phoneNorm) },
-                        cornerRadius = 16.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                InitialAvatar(c.name, photoUri = c.photoUri, size = 40.dp)
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        c.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        c.phoneDisplay,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                StatusPill(
-                                    text = when {
-                                        net > 0 -> "Owes ${formatPaise(net)}"
-                                        net < 0 -> "You owe ${formatPaise(-net)}"
-                                        else -> "Settled"
-                                    },
-                                    containerColor = when {
-                                        net > 0 -> MaterialTheme.colorScheme.secondaryContainer
-                                        net < 0 -> MaterialTheme.colorScheme.errorContainer
-                                        else -> MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    contentColor = when {
-                                        net > 0 -> MaterialTheme.colorScheme.secondary
-                                        net < 0 -> MaterialTheme.colorScheme.error
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
-                            }
-                            if (net != 0L) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                                    thickness = 0.75.dp
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        onClick = { dialPhoneSafe(ctx, c.phoneDisplay) },
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Call,
-                                            contentDescription = "Call ${c.name}",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(8.dp).size(16.dp)
-                                        )
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            val body = if (net > 0) {
-                                                "Hi ${c.name}, a friendly reminder: ${formatPaise(net)} is pending from our shared expenses."
-                                            } else {
-                                                "Hi ${c.name}, I'll settle ${formatPaise(-net)} with you soon."
-                                            }
-                                            sendPaymentReminder(ctx, c.phoneDisplay, body)
-                                        },
-                                        shape = CircleShape,
-                                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        modifier = Modifier.height(34.dp)
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(13.dp))
-                                        Spacer(Modifier.width(5.dp))
-                                        Text("Remind", style = MaterialTheme.typography.labelLarge)
-                                    }
-                                    if (net < 0) {
-                                        Button(
-                                            onClick = { payTarget = c to -net },
-                                            shape = CircleShape,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.height(34.dp)
-                                        ) {
-                                            Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(5.dp))
-                                            Text("Pay UPI", style = MaterialTheme.typography.labelLarge)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            TextButton(
-                onClick = { requestOrSync() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-            ) {
-                Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Sync phone contacts (${all.size})",
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-        }
-    }
-
-    if (addManualOpen) {
-        ManualContactDialog(
-            onDismiss = { addManualOpen = false },
-            onSave = { name, norm, display, upi ->
-                vm.addManual(name, norm, display, upi)
-                addManualOpen = false
-                Toast.makeText(ctx, "Added $name", Toast.LENGTH_SHORT).show()
+    val summary by vm.summary.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var filter by remember {
+        mutableStateOf(
+            when (initialFilter) {
+                "owe_me" -> ContactsFilter.OWE_ME
+                "i_owe" -> ContactsFilter.I_OWE
+                "settled" -> ContactsFilter.SETTLED
+                else -> ContactsFilter.ALL
             }
         )
     }
-    payTarget?.let { (c, owed) ->
-        PaySheet(phone = c.phoneNorm, name = c.name, owedPaise = owed, onClose = { payTarget = null })
+
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            vm.sync { count ->
+                onShowSnack(if (count > 0) "Synced $count contacts" else "No contacts found on this phone")
+            }
+        } else {
+            onShowSnack("Contacts are off. You can still add people here.")
+        }
+    }
+
+    val triggerSync: () -> Unit = {
+        val granted = ContextCompat.checkSelfPermission(
+            ctx, Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            vm.sync { count ->
+                onShowSnack(if (count > 0) "Synced $count contacts" else "No contacts found on this phone")
+            }
+        } else {
+            permLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
+    }
+
+    val q = query.trim().lowercase()
+    val filtered = remember(summary.rows, filter, q) {
+        summary.rows.filter { p ->
+            val fOk = when (filter) {
+                ContactsFilter.ALL -> true
+                ContactsFilter.OWE_ME -> p.netPaise > 0L
+                ContactsFilter.I_OWE -> p.netPaise < 0L
+                ContactsFilter.SETTLED -> p.isSettled
+            }
+            if (!fOk) return@filter false
+            if (q.isEmpty()) return@filter true
+            p.name.lowercase().contains(q) ||
+                p.phoneNorm.contains(q) ||
+                p.phoneDisplay.contains(q)
+        }
+    }
+
+    val c = Khata.colors
+    val net = summary.netPaise
+    val netLabel = when {
+        net > 0L -> "Overall you are owed"
+        net < 0L -> "Overall you owe"
+        else -> "All settled"
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.sheet),
+        contentPadding = PaddingValues(bottom = 28.dp),
+    ) {
+        item(key = "hero") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.heroBg)
+                    .statusBarsPadding(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = MaxContentWidth)
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp + HeroOverlap),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RoundIconButton(
+                            iconRes = R.drawable.ic_k_back,
+                            contentDescription = "Back",
+                            onClick = onBack,
+                            onHero = true,
+                        )
+                        Text("Contacts", style = KhataType.bar20, color = c.onHero)
+                        RoundIconButton(
+                            iconRes = R.drawable.ic_k_userplus,
+                            contentDescription = "Add contact",
+                            onClick = onAddContact,
+                            onHero = true,
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(netLabel, style = KhataType.label14, color = c.onHeroMuted)
+                        AutoFitMoneyText(
+                            text = formatPaise(kotlin.math.abs(net)),
+                            style = KhataType.hero72,
+                            color = c.onHero,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (summary.toCollectPaise > 0L || summary.toPayPaise > 0L) {
+                            MoneyText(
+                                text = "${formatPaise(summary.toCollectPaise)} to collect, ${formatPaise(summary.toPayPaise)} to pay",
+                                style = KhataType.label14,
+                                color = c.onHeroMuted,
+                            )
+                        }
+                    }
+
+                    if (summary.rows.isNotEmpty()) {
+                        KhataSearchBar(
+                            query = query,
+                            onQueryChange = { query = it },
+                            placeholder = "Search name or phone",
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "sheet_top") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = -HeroOverlap)
+                    .clip(RoundedCornerShape(topStart = SheetRadius, topEnd = SheetRadius))
+                    .background(c.sheet),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = MaxContentWidth)
+                        .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp),
+                ) {
+                    if (summary.rows.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            KhataChip(
+                                label = "All ${summary.rows.size}",
+                                selected = filter == ContactsFilter.ALL,
+                                onClick = { filter = ContactsFilter.ALL },
+                                compactPadding = true,
+                            )
+                            KhataChip(
+                                label = "Owe me ${summary.oweMeCount}",
+                                selected = filter == ContactsFilter.OWE_ME,
+                                onClick = { filter = ContactsFilter.OWE_ME },
+                                compactPadding = true,
+                            )
+                            KhataChip(
+                                label = "I owe ${summary.iOweCount}",
+                                selected = filter == ContactsFilter.I_OWE,
+                                onClick = { filter = ContactsFilter.I_OWE },
+                                compactPadding = true,
+                            )
+                            KhataChip(
+                                label = "Settled ${summary.settledCount}",
+                                selected = filter == ContactsFilter.SETTLED,
+                                onClick = { filter = ContactsFilter.SETTLED },
+                                compactPadding = true,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (summary.rows.isEmpty()) {
+            item(key = "empty") {
+                Box(
+                    modifier = Modifier.fillMaxWidth().offset(y = -HeroOverlap),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    EmptyState(
+                        iconRes = R.drawable.ic_k_users,
+                        title = "No contacts yet",
+                        body = "Sync from your phone or add someone by hand.",
+                        action = {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                            ) {
+                                MainButton(label = "Sync phone contacts", onClick = triggerSync)
+                                TextLink(label = "Add one", onClick = onAddContact)
+                            }
+                        },
+                        modifier = Modifier.widthIn(max = MaxContentWidth),
+                    )
+                }
+            }
+        } else if (filtered.isEmpty()) {
+            item(key = "empty_filter") {
+                Box(
+                    modifier = Modifier.fillMaxWidth().offset(y = -HeroOverlap),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    EmptyState(
+                        iconRes = R.drawable.ic_k_search,
+                        title = "No people here",
+                        body = "Try another filter or search term.",
+                        action = {
+                            TextLink(
+                                label = "Show all",
+                                onClick = {
+                                    filter = ContactsFilter.ALL
+                                    query = ""
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+        } else {
+            itemsIndexed(
+                items = filtered,
+                key = { _, p -> p.phoneNorm },
+            ) { idx, person ->
+                Box(
+                    modifier = Modifier.fillMaxWidth().offset(y = -HeroOverlap),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = MaxContentWidth)
+                            .padding(horizontal = 20.dp),
+                    ) {
+                        ContactRowItem(
+                            person = person,
+                            onClick = { onOpenLedger(person.phoneNorm) },
+                            onCall = { dialPhoneSafe(ctx, person.phoneDisplay) },
+                            onRemind = {
+                                val first = person.name.substringBefore(" ")
+                                sendPaymentReminder(
+                                    ctx,
+                                    person.phoneNorm,
+                                    "Hi $first, quick reminder that ${formatPaise(person.netPaise)} is pending on Khata.",
+                                )
+                            },
+                            onPay = { onOpenPay(person.phoneNorm) },
+                        )
+                        if (idx < filtered.lastIndex) {
+                            HorizontalDivider(thickness = 1.dp, color = c.line.copy(alpha = 0.6f))
+                        }
+                    }
+                }
+            }
+
+            item(key = "sync_footer") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .offset(y = -HeroOverlap)
+                        .padding(top = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TextLink(label = "Sync phone contacts", onClick = triggerSync)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactRowItem(
+    person: PersonRow,
+    onClick: () -> Unit,
+    onCall: () -> Unit,
+    onRemind: () -> Unit,
+    onPay: () -> Unit,
+) {
+    val c = Khata.colors
+    val statusText = when {
+        person.netPaise > 0L -> "Owes you ${formatPaise(person.netPaise)}"
+        person.netPaise < 0L -> "You owe ${formatPaise(-person.netPaise)}"
+        person.hasEntries -> "Settled up"
+        else -> "No entries"
+    }
+    val statusColor = when {
+        person.netPaise > 0L -> c.credit
+        person.netPaise < 0L -> c.debit
+        else -> c.muted
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        KhataAvatar(name = person.name, size = 46.dp)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = person.name,
+                style = KhataType.name19,
+                color = c.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            MoneyText(text = statusText, style = KhataType.label14, color = statusColor)
+        }
+        if (person.netPaise != 0L) {
+            RoundIconButton(
+                iconRes = R.drawable.ic_k_phone,
+                contentDescription = "Call ${person.name}",
+                onClick = onCall,
+                onHero = false,
+                iconSize = 18.dp,
+            )
+            if (person.netPaise > 0L) {
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .clip(CircleShape)
+                        .background(c.soft)
+                        .clickable(role = Role.Button, onClick = onRemind)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Remind",
+                        style = KhataType.label15.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.ink,
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .widthIn(min = 64.dp)
+                        .clip(CircleShape)
+                        .background(c.primary)
+                        .clickable(role = Role.Button, onClick = onPay)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Pay",
+                        style = KhataType.label15.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.onPrimary,
+                    )
+                }
+            }
+        }
     }
 }

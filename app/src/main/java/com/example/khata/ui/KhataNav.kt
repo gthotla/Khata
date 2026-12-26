@@ -103,7 +103,7 @@ fun KhataNav(
         ) {
             composable("home") {
                 HomeScreen(
-                    onOpenContacts = { nav.navigate("settings/contacts") },
+                    onOpenContacts = { filter -> nav.navigate("settings/contacts?filter=$filter") },
                     onOpenHistory = { navigateTab("history") },
                     onOpenLedger = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
                     onOpenEntry = { type -> nav.navigate("entry?type=${type.name}") },
@@ -134,13 +134,21 @@ fun KhataNav(
             }
             composable("settings") {
                 SettingsScreen(
-                    onOpenContacts = { nav.navigate("settings/contacts") },
+                    onOpenContacts = { nav.navigate("settings/contacts?filter=all") },
                 )
             }
-            composable("settings/contacts") {
+            composable(
+                "settings/contacts?filter={filter}",
+                arguments = listOf(navArgument("filter") { type = NavType.StringType; defaultValue = "all" }),
+            ) { entry ->
+                val initialFilter = entry.arguments?.getString("filter") ?: "all"
                 ContactsScreen(
+                    initialFilter = initialFilter,
                     onBack = { nav.popBackStack() },
                     onOpenLedger = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
+                    onOpenPay = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
+                    onAddContact = { nav.navigate("contact/new?select=false") },
+                    onShowSnack = { snackMessage = it },
                 )
             }
             composable(
@@ -155,6 +163,10 @@ fun KhataNav(
                         nav.navigate("entry?type=${type.name}&phone=${Uri.encode(p)}")
                     },
                     onEditEntry = { id -> nav.navigate("entry/$id") },
+                    onOpenPay = { p -> nav.navigate("ledger/${Uri.encode(p)}") },
+                    onEditContact = { p -> nav.navigate("contact/${Uri.encode(p)}/edit") },
+                    onAddToContacts = { p -> nav.navigate("contact/new?select=false&phone=${Uri.encode(p)}") },
+                    onShowSnack = { snackMessage = it },
                 )
             }
             composable(
