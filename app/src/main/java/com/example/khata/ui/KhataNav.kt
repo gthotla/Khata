@@ -37,6 +37,8 @@ import com.example.khata.ui.contacts.PickContactScreen
 import com.example.khata.ui.history.HistoryScreen
 import com.example.khata.ui.home.HomeScreen
 import com.example.khata.ui.ledger.LedgerScreen
+import com.example.khata.ui.pay.PayScreen
+import com.example.khata.ui.pay.UpiIdScreen
 import com.example.khata.ui.reports.ReportsScreen
 import com.example.khata.ui.settings.SettingsScreen
 import kotlinx.coroutines.delay
@@ -108,7 +110,7 @@ fun KhataNav(
                     onOpenLedger = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
                     onOpenEntry = { type -> nav.navigate("entry?type=${type.name}") },
                     onEditEntry = { id -> nav.navigate("entry/$id") },
-                    onOpenPay = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
+                    onOpenPay = { phone -> nav.navigate("pay/${Uri.encode(phone)}") },
                     onOpenBudget = { navigateTab("settings") },
                     onOpenAddAccount = { navigateTab("settings") },
                     onOpenEditAccount = { navigateTab("settings") },
@@ -146,7 +148,7 @@ fun KhataNav(
                     initialFilter = initialFilter,
                     onBack = { nav.popBackStack() },
                     onOpenLedger = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
-                    onOpenPay = { phone -> nav.navigate("ledger/${Uri.encode(phone)}") },
+                    onOpenPay = { phone -> nav.navigate("pay/${Uri.encode(phone)}") },
                     onAddContact = { nav.navigate("contact/new?select=false") },
                     onShowSnack = { snackMessage = it },
                 )
@@ -163,10 +165,40 @@ fun KhataNav(
                         nav.navigate("entry?type=${type.name}&phone=${Uri.encode(p)}")
                     },
                     onEditEntry = { id -> nav.navigate("entry/$id") },
-                    onOpenPay = { p -> nav.navigate("ledger/${Uri.encode(p)}") },
+                    onOpenPay = { p -> nav.navigate("pay/${Uri.encode(p)}") },
                     onEditContact = { p -> nav.navigate("contact/${Uri.encode(p)}/edit") },
                     onAddToContacts = { p -> nav.navigate("contact/new?select=false&phone=${Uri.encode(p)}") },
                     onShowSnack = { snackMessage = it },
+                )
+            }
+            composable(
+                "pay/{phone}",
+                arguments = listOf(navArgument("phone") { type = NavType.StringType }),
+            ) { entry ->
+                val phone = Uri.decode(entry.arguments?.getString("phone").orEmpty())
+                PayScreen(
+                    phone = phone,
+                    onBack = { nav.popBackStack() },
+                    onEditUpi = { p -> nav.navigate("pay/${Uri.encode(p)}/upi") },
+                    onRecorded = { msg ->
+                        snackMessage = msg
+                        nav.popBackStack()
+                    },
+                    onShowSnack = { snackMessage = it },
+                )
+            }
+            composable(
+                "pay/{phone}/upi",
+                arguments = listOf(navArgument("phone") { type = NavType.StringType }),
+            ) { entry ->
+                val phone = Uri.decode(entry.arguments?.getString("phone").orEmpty())
+                UpiIdScreen(
+                    phone = phone,
+                    onBack = { nav.popBackStack() },
+                    onSaved = {
+                        snackMessage = "UPI ID saved"
+                        nav.popBackStack()
+                    },
                 )
             }
             composable(
