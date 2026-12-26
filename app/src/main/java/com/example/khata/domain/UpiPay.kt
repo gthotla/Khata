@@ -133,7 +133,7 @@ fun upiPayIntent(
     note: String = "Khata settlement",
     schemePrefix: String = "upi://pay",
 ): Intent {
-    val rupees = "%d.%02d".format(amountPaise / 100, kotlin.math.abs(amountPaise % 100))
+    val rupees = String.format(java.util.Locale.US, "%d.%02d", amountPaise / 100, kotlin.math.abs(amountPaise % 100))
     val uri = "$schemePrefix?pa=$upiId&pn=${Uri.encode(name)}&am=$rupees&cu=INR&tn=${Uri.encode(note)}".toUri()
     return Intent(Intent.ACTION_VIEW, uri).apply {
         if (packageName != null) setPackage(packageName)

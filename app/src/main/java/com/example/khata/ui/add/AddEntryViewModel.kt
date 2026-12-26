@@ -3,6 +3,7 @@ package com.example.khata.ui.add
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.example.khata.data.AccountDao
 import com.example.khata.data.AccountEntity
 import com.example.khata.data.CategoryDao
@@ -10,11 +11,10 @@ import com.example.khata.data.CategoryEntity
 import com.example.khata.data.ContactDao
 import com.example.khata.data.ContactEntity
 import com.example.khata.data.ContactsReader
-import com.example.khata.data.DEFAULT_ACCOUNTS
-import com.example.khata.data.DEFAULT_CATEGORIES
 import com.example.khata.data.EntryDao
 import com.example.khata.data.EntryEntity
 import com.example.khata.data.EntryType
+import com.example.khata.data.KhataDb
 import com.example.khata.widget.refreshKhataWidgets
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class AddEntryViewModel @Inject constructor(
     @ApplicationContext private val appCtx: Context,
+    private val db: KhataDb,
     private val entries: EntryDao,
     private val contacts: ContactDao,
     private val categories: CategoryDao,
@@ -41,10 +42,6 @@ class AddEntryViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            categories.seedDefaults(DEFAULT_CATEGORIES)
-            if (accountsDao.count() == 0) {
-                accountsDao.insertAll(DEFAULT_ACCOUNTS)
-            }
             launch { contacts.observeAll().collect { _all.value = it } }
             launch { categories.observeAll().collect { _cats.value = it } }
             accountsDao.observeAll().collect { _accounts.value = it }
@@ -92,14 +89,18 @@ class AddEntryViewModel @Inject constructor(
         val cleanAccount = accountName.ifBlank { "Cash" }
 
         if (editingId != null) {
+            val existing = entries.getById(editingId)
+            val samePerson = existing != null && existing.contactPhoneNorm == contactPhone
+            val nameSnap = c?.name ?: if (samePerson) existing?.contactNameSnap else null
+            val phoneSnap = c?.phoneDisplay ?: if (samePerson) existing?.contactPhoneSnap else null
             entries.update(
                 EntryEntity(
                     id = editingId,
                     type = type,
                     amountPaise = amountPaise,
                     contactPhoneNorm = contactPhone,
-                    contactNameSnap = c?.name,
-                    contactPhoneSnap = c?.phoneDisplay,
+                    contactNameSnap = nameSnap,
+                    contactPhoneSnap = phoneSnap,
                     category = category,
                     note = note.trim(),
                     timestamp = timestamp,
@@ -107,7 +108,7 @@ class AddEntryViewModel @Inject constructor(
                     accountName = cleanAccount,
                 )
             )
-            if (contactPhone != null) contacts.touch(contactPhone, System.currentTimeMillis())
+            if (contactPhone != null && c != null) contacts.touch(contactPhone, System.currentTimeMillis())
             refreshKhataWidgets(appCtx)
             return true
         }
@@ -118,21 +119,8 @@ class AddEntryViewModel @Inject constructor(
             val remainder = amountPaise - personalShare
             val splitTag = if (note.isBlank()) "Split ÷$count" else "${note.trim()} (Split ÷$count)"
 
-            if (type == EntryType.EXPENSE && contactPhone == null) {
-                entries.insert(
-                    EntryEntity(
-                        type = EntryType.EXPENSE,
-                        amountPaise = personalShare,
-                        category = category,
-                        note = splitTag,
-                        timestamp = timestamp,
-                        isSplit = true,
-                        accountName = cleanAccount,
-                    )
-                )
-            } else if (contactPhone != null) {
-                val peerShare = if (type == EntryType.EXPENSE && count > 2) amountPaise / count else remainder
-                if (personalShare > 0) {
+            db.withTransaction {
+                if (type == EntryType.EXPENSE && contactPhone == null) {
                     entries.insert(
                         EntryEntity(
                             type = EntryType.EXPENSE,
@@ -144,23 +132,38 @@ class AddEntryViewModel @Inject constructor(
                             accountName = cleanAccount,
                         )
                     )
-                }
-                if (peerShare > 0) {
-                    entries.insert(
-                        EntryEntity(
-                            type = EntryType.GAVE,
-                            amountPaise = peerShare,
-                            contactPhoneNorm = contactPhone,
-                            contactNameSnap = c?.name,
-                            contactPhoneSnap = c?.phoneDisplay,
-                            category = category,
-                            note = splitTag,
-                            timestamp = timestamp,
-                            isSplit = true,
-                            accountName = cleanAccount,
+                } else if (contactPhone != null) {
+                    val peerShare = if (type == EntryType.EXPENSE && count > 2) amountPaise / count else remainder
+                    if (personalShare > 0) {
+                        entries.insert(
+                            EntryEntity(
+                                type = EntryType.EXPENSE,
+                                amountPaise = personalShare,
+                                category = category,
+                                note = splitTag,
+                                timestamp = timestamp,
+                                isSplit = true,
+                                accountName = cleanAccount,
+                            )
                         )
-                    )
-                    contacts.touch(contactPhone, System.currentTimeMillis())
+                    }
+                    if (peerShare > 0) {
+                        entries.insert(
+                            EntryEntity(
+                                type = EntryType.GAVE,
+                                amountPaise = peerShare,
+                                contactPhoneNorm = contactPhone,
+                                contactNameSnap = c?.name,
+                                contactPhoneSnap = c?.phoneDisplay,
+                                category = category,
+                                note = splitTag,
+                                timestamp = timestamp,
+                                isSplit = true,
+                                accountName = cleanAccount,
+                            )
+                        )
+                        if (c != null) contacts.touch(contactPhone, System.currentTimeMillis())
+                    }
                 }
             }
             refreshKhataWidgets(appCtx)
@@ -181,16 +184,20 @@ class AddEntryViewModel @Inject constructor(
                 accountName = cleanAccount,
             )
         )
-        if (contactPhone != null) contacts.touch(contactPhone, System.currentTimeMillis())
+        if (contactPhone != null && c != null) contacts.touch(contactPhone, System.currentTimeMillis())
         refreshKhataWidgets(appCtx)
         return true
     }
+
+    suspend fun getEntryById(id: Long): EntryEntity? = entries.getById(id)
 
     suspend fun delete(entry: EntryEntity) {
         entries.deleteById(entry.id)
         entry.contactPhoneNorm?.let { phone ->
             val latest = entries.lastTimestampForContact(phone)
-            contacts.touch(phone, latest)
+            if (contacts.getByPhone(phone) != null) {
+                contacts.touch(phone, latest)
+            }
         }
         refreshKhataWidgets(appCtx)
     }

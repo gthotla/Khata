@@ -4,25 +4,35 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.example.khata.data.AccountDao
 import com.example.khata.data.AccountEntity
 import com.example.khata.data.ContactDao
 import com.example.khata.data.ContactEntity
 import com.example.khata.data.ContactsReader
-import com.example.khata.data.DEFAULT_ACCOUNTS
 import com.example.khata.data.EntryDao
 import com.example.khata.data.EntryEntity
+import com.example.khata.data.KhataDb
 import com.example.khata.data.Prefs
 import com.example.khata.data.RecurringDao
+import com.example.khata.data.hasDuplicateAccountName
+import com.example.khata.domain.mergePeople
 import com.example.khata.domain.monthBounds
 import com.example.khata.domain.monthBoundsShifted
+import com.example.khata.domain.summarizePeople
 import com.example.khata.widget.refreshKhataWidgets
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -41,9 +51,11 @@ data class AccountBalanceRow(
     val inflowPaise: Long,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     @ApplicationContext private val ctx: android.content.Context,
+    private val db: KhataDb,
     private val entries: EntryDao,
     private val contacts: ContactDao,
     private val accountsDao: AccountDao,
@@ -62,6 +74,9 @@ class HomeViewModel @Inject constructor(
     private val _accounts = MutableStateFlow<List<AccountBalanceRow>>(emptyList())
     private val _budget = MutableStateFlow(Prefs.DEFAULT_BUDGET_PAISE)
     private val _hasContacts = MutableStateFlow(false)
+    private val _hasPeopleEntries = MutableStateFlow(false)
+    private val _todayKey = MutableStateFlow(LocalDate.now())
+    private val _resumeTick = MutableStateFlow(0)
 
     val month = _month.asStateFlow()
     val lastMonth = _lastMonth.asStateFlow()
@@ -74,29 +89,50 @@ class HomeViewModel @Inject constructor(
     val accounts = _accounts.asStateFlow()
     val budget = _budget.asStateFlow()
     val hasContacts = _hasContacts.asStateFlow()
+    val hasPeopleEntries = _hasPeopleEntries.asStateFlow()
+    val todayKey = _todayKey.asStateFlow()
 
     private var started = false
+
+    fun onResume() {
+        _todayKey.value = LocalDate.now()
+        _resumeTick.value++
+    }
+
+    private fun midnightTickFlow() = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            val zone = ZoneId.systemDefault()
+            val nextMidnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val waitMs = (nextMidnight - System.currentTimeMillis() + 250L).coerceAtLeast(1_000L)
+            delay(waitMs)
+        }
+    }
 
     /** Idempotent — call from LaunchedEffect. Observes live month spend, balances, accounts, and recents. */
     fun start() {
         if (started) return
         started = true
-        val (s, e) = monthBounds()
-        val (ps, pe) = monthBoundsShifted(1)
+
+        val timeAnchor = combine(midnightTickFlow(), _resumeTick) { now, _ -> now }
 
         viewModelScope.launch {
-            if (accountsDao.count() == 0) {
-                accountsDao.insertAll(DEFAULT_ACCOUNTS)
-            }
+            timeAnchor.collect { _todayKey.value = LocalDate.now() }
         }
         viewModelScope.launch {
             entries.observeRecent(25).collect { _recent.value = it }
         }
         viewModelScope.launch {
-            entries.observeMonthExpense(s, e).collect { _month.value = it }
+            timeAnchor.flatMapLatest { now ->
+                val (s, e) = monthBounds(now)
+                entries.observeMonthExpense(s, e)
+            }.collect { _month.value = it }
         }
         viewModelScope.launch {
-            entries.observeMonthExpense(ps, pe).collect { _lastMonth.value = it }
+            timeAnchor.flatMapLatest { now ->
+                val (ps, pe) = monthBoundsShifted(1, now)
+                entries.observeMonthExpense(ps, pe)
+            }.collect { _lastMonth.value = it }
         }
         viewModelScope.launch {
             combine(accountsDao.observeAll(), entries.observeAccountFlows()) { accs, flows ->
@@ -115,27 +151,24 @@ class HomeViewModel @Inject constructor(
             }.collect { _accounts.value = it }
         }
         viewModelScope.launch {
-            combine(contacts.observeAll(), entries.observeBalances()) { cs, bs ->
+            combine(contacts.observeAll(), entries.observeBalances(), entries.latestSnapshots()) { cs, bs, snaps ->
                 _hasContacts.value = cs.isNotEmpty()
-                val contactMap = cs.associateBy { it.phoneNorm }
-                val nets = bs.associate { (it.phoneNorm ?: "") to it.netPaise }
-                val all = nets.entries.mapNotNull { (phone, net) ->
-                    if (phone.isBlank()) return@mapNotNull null
-                    val c = contactMap[phone]
+                val merged = mergePeople(cs, bs, snaps)
+                _hasPeopleEntries.value = merged.any { it.hasEntries }
+                val summary = summarizePeople(merged)
+                _debts.value = merged.filter { it.netPaise != 0L }.map { p ->
                     DebtRow(
-                        phone = phone,
-                        name = c?.name ?: phone,
-                        photoUri = c?.photoUri,
-                        net = net,
-                        lastActive = c?.lastActivityAt ?: 0L,
+                        phone = p.phoneNorm,
+                        name = p.name,
+                        photoUri = p.photoUri,
+                        net = p.netPaise,
+                        lastActive = p.lastActivityAt,
                     )
                 }
-                _debts.value = all.filter { it.net != 0L }
-                    .sortedByDescending { kotlin.math.abs(it.net) }
-                _gave.value = all.filter { it.net > 0 }.sumOf { it.net }
-                _got.value = all.filter { it.net < 0 }.sumOf { -it.net }
-                _gaveCount.value = all.count { it.net > 0 }
-                _gotCount.value = all.count { it.net < 0 }
+                _gave.value = summary.toCollectPaise
+                _got.value = summary.toPayPaise
+                _gaveCount.value = summary.oweMeCount
+                _gotCount.value = summary.iOweCount
             }.collect {}
         }
         viewModelScope.launch {
@@ -166,6 +199,7 @@ class HomeViewModel @Inject constructor(
     fun addAccount(name: String, type: String, openingBalancePaise: Long) = viewModelScope.launch {
         val clean = name.trim()
         if (clean.isEmpty()) return@launch
+        if (hasDuplicateAccountName(accountsDao.getAllOnce(), clean)) return@launch
         accountsDao.upsert(AccountEntity(name = clean, type = type, openingBalancePaise = openingBalancePaise))
         refreshKhataWidgets(ctx)
     }
@@ -174,11 +208,14 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val clean = newName.trim()
             if (clean.isEmpty()) return@launch
-            if (clean != account.name) {
-                entries.renameAccountInEntries(account.name, clean)
-                recurringDao.renameAccountInRules(account.name, clean)
+            if (hasDuplicateAccountName(accountsDao.getAllOnce(), clean, excludeId = account.id)) return@launch
+            db.withTransaction {
+                if (clean != account.name) {
+                    entries.renameAccountInEntries(account.name, clean)
+                    recurringDao.renameAccountInRules(account.name, clean)
+                }
+                accountsDao.update(account.copy(name = clean, type = newType, openingBalancePaise = openingBalancePaise))
             }
-            accountsDao.update(account.copy(name = clean, type = newType, openingBalancePaise = openingBalancePaise))
             refreshKhataWidgets(ctx)
         }
 }

@@ -122,8 +122,10 @@ class LedgerViewModel @Inject constructor(
     }
 
     /** Records a full settlement: GOT when they owed you, GAVE when you owed them. */
-    fun settleAll(onDone: (Long) -> Unit) = viewModelScope.launch {
-        val phone = _contact.value?.phoneNorm ?: return@launch onDone(0L)
+    fun settleAll(accountName: String = "Cash", onDone: (Long) -> Unit) = viewModelScope.launch {
+        val c = _contact.value
+        val latest = _rows.value.maxByOrNull { it.timestamp }
+        val phone = c?.phoneNorm ?: latest?.contactPhoneNorm ?: return@launch onDone(0L)
         val net = netPaise()
         if (net == 0L) return@launch onDone(0L)
         val type = if (net > 0) EntryType.GOT else EntryType.GAVE
@@ -132,13 +134,14 @@ class LedgerViewModel @Inject constructor(
                 type = type,
                 amountPaise = abs(net),
                 contactPhoneNorm = phone,
-                contactNameSnap = _contact.value?.name,
-                contactPhoneSnap = _contact.value?.phoneDisplay,
+                contactNameSnap = c?.name ?: latest?.contactNameSnap,
+                contactPhoneSnap = c?.phoneDisplay ?: latest?.contactPhoneSnap,
                 category = "Settlement",
                 note = "Full settlement",
+                accountName = accountName.ifBlank { "Cash" },
             )
         )
-        contacts.touch(phone, System.currentTimeMillis())
+        if (c != null) contacts.touch(phone, System.currentTimeMillis())
         refreshKhataWidgets(ctx)
         onDone(abs(net))
     }

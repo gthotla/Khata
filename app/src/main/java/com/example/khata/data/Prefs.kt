@@ -17,4 +17,6 @@ object Prefs {
     val THEME = stringPreferencesKey("theme_mode") // system | light | dark
     val APP_LOCK = booleanPreferencesKey("app_lock")
     val DAILY_REMINDER = booleanPreferencesKey("daily_reminder")
+    val SEEDED = booleanPreferencesKey("seeded_once")
+    val LAST_UPI_APP = stringPreferencesKey("last_upi_app")
 }

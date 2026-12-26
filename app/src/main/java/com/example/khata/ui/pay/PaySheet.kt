@@ -119,7 +119,6 @@ class PayViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            if (accountsDao.count() == 0) accountsDao.insertAll(DEFAULT_ACCOUNTS)
             accountsDao.observeAll().collect { _accounts.value = it }
         }
     }
