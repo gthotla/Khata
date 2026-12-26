@@ -1,182 +1,368 @@
 package com.example.khata.ui.history
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.khata.R
 import com.example.khata.data.EntryDao
 import com.example.khata.data.EntryEntity
 import com.example.khata.data.EntryType
+import com.example.khata.domain.formatHistoryGroup
 import com.example.khata.domain.formatPaise
-import com.example.khata.ui.add.AddEntrySheet
-import com.example.khata.ui.components.EmptyStateCard
-import com.example.khata.ui.components.EntryRowItem
-import com.example.khata.ui.components.InsetDivider
-import com.example.khata.ui.components.KineticCard
-import com.example.khata.ui.components.SectionEyebrow
-import com.example.khata.ui.components.SegmentedTabBar
-import com.example.khata.ui.components.SoftSearchField
+import com.example.khata.domain.formatSigned
+import com.example.khata.ui.components.CategoryIconView
+import com.example.khata.ui.components.EmptyState
+import com.example.khata.ui.components.EntryRow
+import com.example.khata.ui.components.HeroOverlap
+import com.example.khata.ui.components.HeroPill
+import com.example.khata.ui.components.KhataAvatar
+import com.example.khata.ui.components.KhataChip
+import com.example.khata.ui.components.KhataSearchBar
+import com.example.khata.ui.components.MaxContentWidth
+import com.example.khata.ui.components.MoneyText
+import com.example.khata.ui.components.SheetRadius
+import com.example.khata.ui.components.TextLink
+import com.example.khata.ui.theme.Khata
+import com.example.khata.ui.theme.KhataType
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-
-private val monthHeaderFmt = SimpleDateFormat("MMMM yyyy", Locale.US)
-
-private fun groupLabel(ts: Long, now: Long): String {
-    val today = Calendar.getInstance().apply { timeInMillis = now }
-    val target = Calendar.getInstance().apply { timeInMillis = ts }
-    val sameDay = today.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
-        today.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
-    if (sameDay) return "Today"
-    val yesterday = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
-    val isYesterday = yesterday.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
-        yesterday.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
-    if (isYesterday) return "Yesterday"
-    return monthHeaderFmt.format(Date(ts))
-}
+import kotlinx.coroutines.launch
 
 @HiltViewModel
-class HistoryViewModel @Inject constructor(private val entries: EntryDao) : ViewModel() {
-    private val _rows = MutableStateFlow<List<EntryEntity>>(emptyList())
-    val rows = _rows.asStateFlow()
+class HistoryViewModel @Inject constructor(
+    private val entries: EntryDao,
+) : ViewModel() {
+    private val _all = MutableStateFlow<List<EntryEntity>>(emptyList())
+    val all = _all.asStateFlow()
 
-    suspend fun watch() {
-        entries.observeAll().collect { _rows.value = it }
+    init {
+        viewModelScope.launch { entries.observeAll().collect { _all.value = it } }
     }
 }
 
-/** Full expense history: date-grouped cards, clean search, segmented type filter, summary count. */
+private enum class HistoryFilter(val label: String) {
+    ALL("All"),
+    EXPENSES("Expenses"),
+    GAVE("Gave"),
+    GOT("Got"),
+}
+
+private sealed interface HistoryListItem {
+    data class Header(val key: String, val label: String, val outPaise: Long) : HistoryListItem
+    data class RowItem(val entry: EntryEntity, val showDivider: Boolean) : HistoryListItem
+}
+
 @Composable
 fun HistoryScreen(
+    onAddExpense: () -> Unit,
+    onEditEntry: (Long) -> Unit,
     onOpenLedger: (String) -> Unit,
+    bottomBar: @Composable () -> Unit,
     vm: HistoryViewModel = hiltViewModel(),
 ) {
-    val rows by vm.rows.collectAsState()
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableIntStateOf(0) } // 0 all, 1 expense, 2 gave, 3 got
-    var editEntry by remember { mutableStateOf<EntryEntity?>(null) }
+    val all by vm.all.collectAsState()
+    var filter by remember { mutableStateOf(HistoryFilter.ALL) }
+    var rawQuery by remember { mutableStateOf("") }
+    var debouncedQuery by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) { vm.watch() }
+    LaunchedEffect(rawQuery) {
+        delay(150)
+        debouncedQuery = rawQuery.trim()
+    }
 
-    val shown = remember(rows, query, filter) {
-        rows.filter {
-            when (filter) {
-                1 -> it.type == EntryType.EXPENSE
-                2 -> it.type == EntryType.GAVE
-                3 -> it.type == EntryType.GOT
-                else -> true
+    val q = debouncedQuery.lowercase()
+    val filtered = remember(all, filter, q) {
+        all.filter { e ->
+            val typeOk = when (filter) {
+                HistoryFilter.ALL -> true
+                HistoryFilter.EXPENSES -> e.type == EntryType.EXPENSE
+                HistoryFilter.GAVE -> e.type == EntryType.GAVE
+                HistoryFilter.GOT -> e.type == EntryType.GOT
             }
-        }.filter {
-            query.isBlank() ||
-                it.note.contains(query, true) ||
-                it.category.contains(query, true) ||
-                it.contactNameSnap.orEmpty().contains(query, true)
+            if (!typeOk) return@filter false
+            if (q.isEmpty()) return@filter true
+            val amountDigits = (e.amountPaise / 100L).toString()
+            val formatted = formatPaise(e.amountPaise, withSymbol = false).replace(",", "")
+            e.note.lowercase().contains(q) ||
+                e.category.lowercase().contains(q) ||
+                (e.contactNameSnap?.lowercase()?.contains(q) == true) ||
+                (e.contactPhoneNorm?.contains(q) == true) ||
+                amountDigits.contains(q) ||
+                formatted.contains(q)
         }
     }
 
-    val totalSum = remember(shown) { shown.sumOf { it.amountPaise } }
-    val grouped = remember(shown) {
-        val now = System.currentTimeMillis()
-        shown.groupBy { groupLabel(it.timestamp, now) }.entries.toList()
+    val flatItems = remember(filtered) {
+        val grouped = linkedMapOf<String, MutableList<EntryEntity>>()
+        filtered.forEach { e ->
+            val key = formatHistoryGroup(e.timestamp)
+            grouped.getOrPut(key) { mutableListOf() }.add(e)
+        }
+        buildList {
+            grouped.entries.forEach { (label, rows) ->
+                val out = rows
+                    .filter { it.type == EntryType.EXPENSE || it.type == EntryType.GAVE }
+                    .sumOf { it.amountPaise }
+                add(HistoryListItem.Header(key = "hdr_$label", label = label, outPaise = out))
+                rows.forEachIndexed { idx, row ->
+                    add(HistoryListItem.RowItem(entry = row, showDivider = idx < rows.lastIndex))
+                }
+            }
+        }
     }
+
+    val c = Khata.colors
 
     Column(
-        Modifier
+        modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .background(c.sheet),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Text(
-                "History",
-                style = MaterialTheme.typography.headlineSmall,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            Text(
-                if (shown.isEmpty()) "0 entries"
-                else "${shown.size} ${if (shown.size == 1) "entry" else "entries"} • ${formatPaise(totalSum)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 2.dp)
-            )
-        }
-
-        SoftSearchField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = "Search note, category, or person"
-        )
-
-        SegmentedTabBar(
-            options = listOf("All", "Expenses", "Gave", "Got"),
-            selectedIndex = filter,
-            onSelect = { filter = it }
-        )
-
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 96.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            if (grouped.isEmpty()) {
-                item {
-                    EmptyStateCard(
-                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                        title = if (rows.isEmpty()) "No entries yet" else "No matching entries",
-                        subtitle = if (rows.isEmpty()) "Tap + to record your first expense or split."
-                        else "Try clearing your search or switching filters."
-                    )
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                item(key = "hero") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(c.heroBg)
+                            .statusBarsPadding(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = MaxContentWidth)
+                                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp + HeroOverlap),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("History", style = KhataType.title40, color = c.onHero)
+                                HeroPill(
+                                    label = "Add",
+                                    iconRes = R.drawable.ic_k_plus,
+                                    primary = true,
+                                    onClick = onAddExpense,
+                                )
+                            }
+                            if (all.isNotEmpty()) {
+                                KhataSearchBar(
+                                    query = rawQuery,
+                                    onQueryChange = { rawQuery = it },
+                                    placeholder = "Search note, category or person",
+                                )
+                            }
+                        }
+                    }
                 }
-            } else {
-                grouped.forEach { (section, list) ->
-                    item(key = "section_$section") {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SectionEyebrow(section)
-                            KineticCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
-                                list.forEachIndexed { idx, e ->
-                                    if (idx > 0) InsetDivider(startPadding = 66.dp)
-                                    EntryRowItem(
-                                        entry = e,
+
+                item(key = "sheet_top") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .offset(y = -HeroOverlap)
+                            .clip(RoundedCornerShape(topStart = SheetRadius, topEnd = SheetRadius))
+                            .background(c.sheet),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = MaxContentWidth)
+                                .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 6.dp),
+                        ) {
+                            if (all.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    HistoryFilter.entries.forEach { f ->
+                                        KhataChip(
+                                            label = f.label,
+                                            selected = filter == f,
+                                            onClick = { filter = f },
+                                            compactPadding = true,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (all.isEmpty()) {
+                    item(key = "empty_all") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = -HeroOverlap),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            EmptyState(
+                                iconRes = R.drawable.ic_k_clock,
+                                title = "No entries yet",
+                                body = "Tap Add above to record your first expense or payment.",
+                                modifier = Modifier.widthIn(max = MaxContentWidth).padding(horizontal = 20.dp),
+                            )
+                        }
+                    }
+                } else if (filtered.isEmpty()) {
+                    item(key = "empty_filtered") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = -HeroOverlap),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            EmptyState(
+                                iconRes = R.drawable.ic_k_search,
+                                title = if (q.isNotEmpty()) "No matches for \u201C$debouncedQuery\u201D" else "No entries here",
+                                body = if (q.isNotEmpty()) "Try another word, amount or filter." else "Try another filter.",
+                                action = {
+                                    TextLink(
+                                        label = "Show all",
                                         onClick = {
-                                            if (e.contactPhoneNorm != null) onOpenLedger(e.contactPhoneNorm)
-                                            else editEntry = e
-                                        }
+                                            filter = HistoryFilter.ALL
+                                            rawQuery = ""
+                                        },
                                     )
+                                },
+                                modifier = Modifier.widthIn(max = MaxContentWidth).padding(horizontal = 20.dp),
+                            )
+                        }
+                    }
+                } else {
+                    items(
+                        items = flatItems,
+                        key = { item ->
+                            when (item) {
+                                is HistoryListItem.Header -> item.key
+                                is HistoryListItem.RowItem -> "entry_${item.entry.id}"
+                            }
+                        },
+                    ) { item ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = -HeroOverlap),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = MaxContentWidth)
+                                    .padding(horizontal = 20.dp),
+                            ) {
+                                when (item) {
+                                    is HistoryListItem.Header -> {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 18.dp, bottom = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = item.label,
+                                                style = KhataType.section16,
+                                                color = c.ink,
+                                            )
+                                            if (item.outPaise > 0L) {
+                                                MoneyText(
+                                                    text = "${formatPaise(item.outPaise)} out",
+                                                    style = KhataType.label14,
+                                                    color = c.muted,
+                                                )
+                                            }
+                                        }
+                                        HorizontalDivider(thickness = 1.dp, color = c.line)
+                                    }
+                                    is HistoryListItem.RowItem -> {
+                                        val entry = item.entry
+                                        val isExpense = entry.type == EntryType.EXPENSE
+                                        val isGot = entry.type == EntryType.GOT
+                                        val title = entry.note.ifBlank {
+                                            when (entry.type) {
+                                                EntryType.EXPENSE -> entry.category
+                                                EntryType.GAVE -> "You gave"
+                                                EntryType.GOT -> "You got"
+                                            }
+                                        }
+                                        val sub = if (isExpense) entry.category else (entry.contactNameSnap ?: entry.contactPhoneNorm ?: "Person")
+                                        val amountText = if (isGot) formatSigned(entry.amountPaise) else formatSigned(-entry.amountPaise)
+                                        EntryRow(
+                                            title = title,
+                                            subtitle = sub,
+                                            amountText = amountText,
+                                            amountColor = if (isGot) c.credit else c.ink,
+                                            accessibilityLabel = "$title, $sub, ${if (isGot) "you got" else "spent"} ${formatPaise(entry.amountPaise)}",
+                                            leading = {
+                                                if (isExpense) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(42.dp)
+                                                            .clip(CircleShape)
+                                                            .background(c.soft),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        CategoryIconView(name = entry.category, icon = null, size = 20.dp, tint = c.ink)
+                                                    }
+                                                } else {
+                                                    KhataAvatar(name = sub, size = 42.dp)
+                                                }
+                                            },
+                                            onClick = {
+                                                val phone = entry.contactPhoneNorm
+                                                if (!isExpense && !phone.isNullOrBlank()) {
+                                                    onOpenLedger(phone)
+                                                } else {
+                                                    onEditEntry(entry.id)
+                                                }
+                                            },
+                                        )
+                                        if (item.showDivider) {
+                                            HorizontalDivider(thickness = 1.dp, color = c.line.copy(alpha = 0.6f))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -184,9 +370,6 @@ fun HistoryScreen(
                 }
             }
         }
-    }
-
-    editEntry?.let { e ->
-        AddEntrySheet(editEntry = e, onClose = { editEntry = null })
+        bottomBar()
     }
 }
