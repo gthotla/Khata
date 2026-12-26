@@ -541,6 +541,75 @@ fun AccountIcon(
     }
 }
 
+@Composable
+fun AccountEditorContent(
+    name: String,
+    type: String,
+    opening: String,
+    onNameChange: (String) -> Unit,
+    onTypeChange: (String) -> Unit,
+    onOpeningChange: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Quick pick", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ACCOUNT_PRESETS.forEach { preset ->
+                FilterChip(
+                    selected = name.equals(preset.name, ignoreCase = true),
+                    onClick = {
+                        onNameChange(preset.name)
+                        onTypeChange(preset.type)
+                    },
+                    leadingIcon = {
+                        AccountIcon(preset.name, preset.type, size = 18.dp)
+                    },
+                    shape = CircleShape,
+                    label = { Text(preset.name) }
+                )
+            }
+        }
+        Text("Source type", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ACCOUNT_TYPES.forEach { opt ->
+                FilterChip(
+                    selected = type == opt.code,
+                    onClick = { onTypeChange(opt.code) },
+                    shape = CircleShape,
+                    label = { Text(opt.label) }
+                )
+            }
+        }
+        OutlinedTextField(
+            value = name,
+            onValueChange = onNameChange,
+            label = { Text("Account name") },
+            placeholder = { Text("e.g. HDFC Salary, Cash") },
+            shape = RoundedCornerShape(14.dp),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = opening,
+            onValueChange = { onOpeningChange(sanitizeAmountInput(it)) },
+            label = { Text("Starting balance ₹ (optional)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            shape = RoundedCornerShape(14.dp),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
 /**
  * Shared Add/Edit account dialog: pick money source type (no credit cards),
  * optionally tap a bank/wallet preset to auto-fill its emblem, type a name,
@@ -572,64 +641,14 @@ fun AccountEditorDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Quick pick", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ACCOUNT_PRESETS.forEach { preset ->
-                        FilterChip(
-                            selected = name.equals(preset.name, ignoreCase = true),
-                            onClick = {
-                                name = preset.name
-                                type = preset.type
-                            },
-                            leadingIcon = {
-                                AccountIcon(preset.name, preset.type, size = 18.dp)
-                            },
-                            shape = CircleShape,
-                            label = { Text(preset.name) }
-                        )
-                    }
-                }
-                Text("Source type", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ACCOUNT_TYPES.forEach { opt ->
-                        FilterChip(
-                            selected = type == opt.code,
-                            onClick = { type = opt.code },
-                            shape = CircleShape,
-                            label = { Text(opt.label) }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Account name") },
-                    placeholder = { Text("e.g. HDFC Salary, Cash") },
-                    shape = RoundedCornerShape(14.dp),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = opening,
-                    onValueChange = { opening = sanitizeAmountInput(it) },
-                    label = { Text("Starting balance ₹ (optional)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(14.dp),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            AccountEditorContent(
+                name = name,
+                type = type,
+                opening = opening,
+                onNameChange = { name = it },
+                onTypeChange = { type = it },
+                onOpeningChange = { opening = it },
+            )
         },
         confirmButton = {
             TextButton(
